@@ -1,7 +1,33 @@
 import "reflect-metadata";
 import "pg";
 import { DataSource } from "typeorm";
-import { AuditLog, AuthToken, Call, Campaign, Client, ClientAssignment, DeviceToken, KpiTarget, NotificationPreference, Permission, Project, Role, User, UserNotification } from "../entities";
+import {
+  AuditLog,
+  AuthToken,
+  Call,
+  CallPlaybook,
+  Campaign,
+  Client,
+  ClientAssignment,
+  CoachingNote,
+  CommissionPlan,
+  DeviceToken,
+  FollowUp,
+  FollowUpCadence,
+  KpiTarget,
+  KpiTargetTemplate,
+  LeadActivity,
+  MessageTemplate,
+  NotificationPreference,
+  Permission,
+  Project,
+  Role,
+  RoutingRule,
+  Tag,
+  User,
+  UserNotification,
+  WorkspaceSettings,
+} from "../entities";
 
 function requireEnv(name: string) {
   const value = process.env[name];
@@ -25,22 +51,52 @@ function normalizeConnectionUrl(value: string) {
   }
 }
 
-const connectionUrl = normalizeConnectionUrl(requireEnv("DATABASE_URL_POOLED"));
-const isLocalConnection = /localhost|127\.0\.0\.1/.test(connectionUrl);
-
-export const AppDataSource = new DataSource({
-  type: "postgres",
-  url: connectionUrl,
-  ssl: isLocalConnection ? false : { rejectUnauthorized: false },
-  entities: [User, Role, Permission, Project, Campaign, Client, ClientAssignment, Call, AuditLog, AuthToken, DeviceToken, NotificationPreference, UserNotification, KpiTarget],
-  synchronize: false,
-  logging: false,
-});
-
+let appDataSource: DataSource | null = null;
 let initialization: Promise<DataSource> | null = null;
 
+function createDataSource() {
+  const connectionUrl = normalizeConnectionUrl(requireEnv("DATABASE_URL_POOLED"));
+  const isLocalConnection = /localhost|127\.0\.0\.1/.test(connectionUrl);
+
+  return new DataSource({
+    type: "postgres",
+    url: connectionUrl,
+    ssl: isLocalConnection ? false : { rejectUnauthorized: false },
+    entities: [
+      User,
+      Role,
+      Permission,
+      Project,
+      Campaign,
+      Client,
+      ClientAssignment,
+      Call,
+      CallPlaybook,
+      FollowUp,
+      FollowUpCadence,
+      Tag,
+      LeadActivity,
+      MessageTemplate,
+      RoutingRule,
+      WorkspaceSettings,
+      AuditLog,
+      AuthToken,
+      DeviceToken,
+      NotificationPreference,
+      UserNotification,
+      KpiTarget,
+      KpiTargetTemplate,
+      CommissionPlan,
+      CoachingNote,
+    ],
+    synchronize: false,
+    logging: false,
+  });
+}
+
 export function getDataSource() {
-  if (AppDataSource.isInitialized) return Promise.resolve(AppDataSource);
-  if (!initialization) initialization = AppDataSource.initialize();
+  if (!appDataSource) appDataSource = createDataSource();
+  if (appDataSource.isInitialized) return Promise.resolve(appDataSource);
+  if (!initialization) initialization = appDataSource.initialize();
   return initialization;
 }

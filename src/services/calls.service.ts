@@ -1,7 +1,8 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { Call, CallOutcome, Client, PipelineStage } from "@/entities";
+import { Call, CallDirection, CallOutcome, Client, closedPipelineStages, FollowUp, FollowUpPriority, FollowUpStatus, FollowUpType, LossReason, openFollowUpStatuses, PipelineStage } from "@/entities";
 import { resolveCallTimestamp } from "@/lib/call-timestamp";
+import { computeDueAt, normalizeDueTime, todayInWorkspace } from "@/lib/follow-up-time";
 import { paginate, type Paginated } from "@/lib/pagination";
 
 export type CallLogRow = {
@@ -107,9 +108,19 @@ export async function logCall(input: {
   pipelineStageAfter: PipelineStage;
   dealValue: string | null;
   nextFollowUpDate: string | null;
+  nextFollowUpTime?: string | null;
+  nextFollowUpType?: FollowUpType | null;
+  nextFollowUpPriority?: FollowUpPriority | null;
+  nextFollowUpNote?: string | null;
+  completeFollowUpId?: number | null;
+  durationSeconds?: number | null;
+  direction?: CallDirection;
+  lossReason?: LossReason | null;
   calledAt?: string | null;
 }) {
   const dataSource = await getDataSource();
+  const now = new Date();
+  const today = todayInWorkspace(now);
 
   const call = await dataSource.transaction(async (manager) => {
     const client = await manager.getRepository(Client).findOneOrFail({ where: { id: input.clientId }, relations: { campaign: true } });
@@ -126,11 +137,81 @@ export async function logCall(input: {
         pipelineStageAfter: input.pipelineStageAfter,
         dealValue: input.dealValue,
         nextFollowUpDate: input.nextFollowUpDate,
+        durationSeconds: input.durationSeconds ?? null,
+        direction: input.direction ?? CallDirection.OUTBOUND,
       }),
     );
 
     client.pipelineStage = input.pipelineStageAfter;
+    if (!client.firstContactAt) client.firstContactAt = savedCall.calledAt;
+    if (input.lossReason) client.lossReason = input.lossReason;
     await manager.getRepository(Client).save(client);
+
+    const followUpRepo = manager.getRepository(FollowUp);
+
+    if (input.completeFollowUpId) {
+      await followUpRepo
+        .createQueryBuilder()
+        .update(FollowUp)
+        .set({
+          status: FollowUpStatus.COMPLETED,
+          completedAt: now,
+          completedByUserId: input.loggedByUserId,
+          completedByCallId: savedCall.id,
+        })
+        .where("id = :id AND clientId = :clientId AND status IN (:...open)", {
+          id: input.completeFollowUpId,
+          clientId: client.id,
+          open: openFollowUpStatuses,
+        })
+        .execute();
+    } else {
+      await followUpRepo
+        .createQueryBuilder()
+        .update(FollowUp)
+        .set({
+          status: FollowUpStatus.COMPLETED,
+          completedAt: now,
+          completedByUserId: input.loggedByUserId,
+          completedByCallId: savedCall.id,
+        })
+        .where("clientId = :clientId AND status IN (:...open) AND dueDate <= :today", {
+          clientId: client.id,
+          open: openFollowUpStatuses,
+          today,
+        })
+        .execute();
+    }
+
+    if (closedPipelineStages.includes(input.pipelineStageAfter)) {
+      await followUpRepo
+        .createQueryBuilder()
+        .update(FollowUp)
+        .set({ status: FollowUpStatus.CANCELLED })
+        .where("clientId = :clientId AND status IN (:...open)", {
+          clientId: client.id,
+          open: openFollowUpStatuses,
+        })
+        .execute();
+    } else if (input.nextFollowUpDate) {
+      const normalizedTime = normalizeDueTime(input.nextFollowUpTime);
+      await followUpRepo.save(
+        followUpRepo.create({
+          clientId: client.id,
+          assignedToUserId: client.currentAssignedUserId ?? input.loggedByUserId,
+          createdByUserId: input.loggedByUserId,
+          sourceCallId: savedCall.id,
+          type: input.nextFollowUpType ?? FollowUpType.CALL,
+          priority: input.nextFollowUpPriority ?? FollowUpPriority.NORMAL,
+          status: FollowUpStatus.PENDING,
+          dueDate: input.nextFollowUpDate,
+          dueTime: normalizedTime,
+          dueAt: computeDueAt(input.nextFollowUpDate, normalizedTime),
+          originalDueDate: input.nextFollowUpDate,
+          note: input.nextFollowUpNote?.trim() || input.outcomeNote || null,
+        }),
+      );
+    }
 
     return { savedCall, clientName: client.displayName };
   });

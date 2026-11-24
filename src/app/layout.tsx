@@ -18,6 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Bekur | Sales workspace",
   description: "Sales calls, lead follow-ups, and campaign performance.",
+  manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Bekur" },
 };
 

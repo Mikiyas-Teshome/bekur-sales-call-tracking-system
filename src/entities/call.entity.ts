@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
-import { CallOutcome, PipelineStage } from "./enums";
+import { CallDirection, CallOutcome, PipelineStage } from "./enums";
 import type { Client } from "./client.entity";
 import type { Campaign } from "./campaign.entity";
 import type { Project } from "./project.entity";
@@ -44,6 +44,14 @@ export class Call {
   @Column({ type: "decimal", precision: 12, scale: 2, nullable: true }) dealValue: string | null;
 
   @Column({ type: "date", nullable: true }) nextFollowUpDate: string | null;
+
+  @Column({ type: "int", nullable: true }) durationSeconds: number | null;
+
+  @Column({ type: "enum", enum: CallDirection, default: CallDirection.OUTBOUND }) direction: CallDirection;
+
+  @Column({ type: "timestamptz", nullable: true }) editedAt: Date | null;
+
+  @Column({ type: "int", nullable: true }) editedByUserId: number | null;
 
   @CreateDateColumn() createdAt: Date;
 

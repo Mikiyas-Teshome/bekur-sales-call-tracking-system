@@ -1,9 +1,11 @@
-import { BeforeInsert, Column, CreateDateColumn, DeleteDateColumn, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
-import { PipelineStage } from "./enums";
+import { BeforeInsert, Column, CreateDateColumn, DeleteDateColumn, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+import { ClinicType, LeadPriority, LossReason, PipelineStage } from "./enums";
 import type { Campaign } from "./campaign.entity";
 import type { User } from "./user.entity";
 import type { Call } from "./call.entity";
 import type { ClientAssignment } from "./client-assignment.entity";
+import type { FollowUp } from "./follow-up.entity";
+import type { Tag } from "./tag.entity";
 
 @Entity({ name: "clients" })
 @Index(["phoneNormalized"], { unique: true })
@@ -40,7 +42,39 @@ export class Client {
 
   @Column({ type: "text", nullable: true }) notes: string | null;
 
+  @Column({ type: "enum", enum: ClinicType, nullable: true }) clinicType: ClinicType | null;
+
+  @Column({ type: "int", nullable: true }) branchCount: number | null;
+
+  @Column({ type: "varchar", nullable: true }) city: string | null;
+
+  @Column({ type: "varchar", nullable: true }) subCity: string | null;
+
+  @Column({ type: "varchar", nullable: true }) currentSoftware: string | null;
+
+  @Column({ type: "enum", enum: LeadPriority, default: LeadPriority.WARM }) priority: LeadPriority;
+
+  @Column({ type: "decimal", precision: 12, scale: 2, nullable: true }) expectedDealValue: string | null;
+
+  @Column({ type: "decimal", precision: 12, scale: 2, nullable: true }) mrrValue: string | null;
+
+  @Column({ type: "decimal", precision: 12, scale: 2, nullable: true }) setupFee: string | null;
+
+  @Column({ type: "date", nullable: true }) expectedCloseDate: string | null;
+
+  @Column({ type: "enum", enum: LossReason, nullable: true }) lossReason: LossReason | null;
+
+  @Column({ type: "text", nullable: true }) lossNote: string | null;
+
+  @Column({ type: "timestamptz", nullable: true }) firstContactAt: Date | null;
+
+  @ManyToMany("Tag")
+  @JoinTable({ name: "client_tags", joinColumn: { name: "clientId", referencedColumnName: "id" }, inverseJoinColumn: { name: "tagId", referencedColumnName: "id" } })
+  tags: Tag[];
+
   @OneToMany("Call", (call: Call) => call.client) calls: Call[];
+
+  @OneToMany("FollowUp", (followUp: FollowUp) => followUp.client) followUps: FollowUp[];
 
   @OneToMany("ClientAssignment", (assignment: ClientAssignment) => assignment.client) assignmentHistory: ClientAssignment[];
 

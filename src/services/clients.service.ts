@@ -1,6 +1,7 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { Call, Client, ClientAssignment, PipelineStage } from "@/entities";
+import { Call, Client, ClientAssignment, FollowUp, openFollowUpStatuses, PipelineStage } from "@/entities";
+import { formatDueBadge, todayInWorkspace } from "@/lib/follow-up-time";
 import { normalizePhone } from "@/lib/phone";
 import { paginate, type Paginated } from "@/lib/pagination";
 import type { Lead } from "@/features/clients/fixtures/leads.fixture";
@@ -44,7 +45,12 @@ function attentionOf(nextFollowUpDate: string | null, callCount: number): Lead["
 function mapClientToLead(client: Client): Lead {
   const calls = client.calls ?? [];
   const lastCall = calls.length ? calls.reduce((latest, call) => (call.calledAt > latest.calledAt ? call : latest)) : null;
-  const nextFollowUpDate = lastCall?.nextFollowUpDate ?? null;
+  const openFollowUps = (client.followUps ?? []).filter((fu) => !fu.deletedAt && openFollowUpStatuses.includes(fu.status));
+  const nextFollowUp = openFollowUps.length
+    ? openFollowUps.reduce((earliest, fu) => (fu.dueAt < earliest.dueAt ? fu : earliest))
+    : null;
+  const today = todayInWorkspace();
+  const badge = nextFollowUp ? formatDueBadge(nextFollowUp.dueDate, nextFollowUp.dueTime, today) : null;
 
   return {
     id: client.code,
@@ -57,9 +63,9 @@ function mapClientToLead(client: Client): Lead {
     stage: client.pipelineStage,
     assignee: client.currentAssignedUser?.fullName ?? "Unassigned",
     lastCall: daysAgoLabel(lastCall?.calledAt ?? null),
-    nextFollowUp: followUpLabel(nextFollowUpDate),
+    nextFollowUp: badge ? badge.label : followUpLabel(lastCall?.nextFollowUpDate ?? null),
     callCount: calls.length,
-    attention: attentionOf(nextFollowUpDate, calls.length),
+    attention: badge ? (badge.isOverdue ? "overdue" : badge.isToday ? "today" : "clear") : attentionOf(lastCall?.nextFollowUpDate ?? null, calls.length),
   };
 }
 
@@ -82,6 +88,7 @@ export async function listLeads(params: ListLeadsParams): Promise<Paginated<Lead
     .leftJoinAndSelect("campaign.project", "project")
     .leftJoinAndSelect("client.currentAssignedUser", "assignee")
     .leftJoinAndSelect("client.calls", "call", "call.deletedAt IS NULL")
+    .leftJoinAndSelect("client.followUps", "followUp", "followUp.deletedAt IS NULL AND followUp.status IN (:...openStatuses)", { openStatuses: openFollowUpStatuses })
     .orderBy("client.createdAt", "DESC");
 
   if (params.search) {
@@ -145,6 +152,7 @@ export async function getLeadDetail(code: string) {
     .leftJoinAndSelect("campaign.project", "project")
     .leftJoinAndSelect("client.currentAssignedUser", "assignee")
     .leftJoinAndSelect("client.calls", "call", "call.deletedAt IS NULL")
+    .leftJoinAndSelect("client.followUps", "followUp", "followUp.deletedAt IS NULL AND followUp.status IN (:...openStatuses)", { openStatuses: openFollowUpStatuses })
     .where("client.code = :code", { code })
     .getOne();
 
@@ -301,6 +309,17 @@ export async function reassignClients(input: { clientCodes: string[]; toUserId: 
       );
       client.currentAssignedUserId = input.toUserId;
       await manager.getRepository(Client).save(client);
+
+      await manager
+        .getRepository(FollowUp)
+        .createQueryBuilder()
+        .update(FollowUp)
+        .set({ assignedToUserId: input.toUserId })
+        .where("clientId = :clientId AND status IN (:...open) AND deletedAt IS NULL", {
+          clientId: client.id,
+          open: openFollowUpStatuses,
+        })
+        .execute();
     }
 
     return clients.length;

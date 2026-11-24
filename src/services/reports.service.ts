@@ -1,6 +1,6 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { answeredOutcomes, Call, Campaign, Client, PipelineStage, User } from "@/entities";
+import { answeredOutcomes, Call, Campaign, Client, FollowUp, FollowUpStatus, PipelineStage, User } from "@/entities";
 import { attainment, emptyKpiValues, kpiMetrics, sumKpiValues, type KpiValues } from "@/lib/kpi-metrics";
 import { monthKey, monthKeyLabel, monthKeyRange, resolvePeriodRange, type ReportPeriod } from "@/lib/report-periods";
 import { getKpiActuals, getKpiTargets } from "@/services/kpi.service";
@@ -28,6 +28,7 @@ export type ReportsView = {
   targets: { monthLabel: string; monthKey: string; metrics: { key: string; label: string; kind: "count" | "currency"; actual: number; target: number; attainment: number | null }[] };
   leaderboard: { code: string; initials: string; name: string; role: string; calls: number; contactRate: number | null; won: number; revenue: number; monthAttainment: number | null; targets: KpiValues; actuals: KpiValues }[];
   heatmap: { days: string[]; blocks: string[]; counts: number[][]; levels: number[][] };
+  followUpCompliance: { totalDue: number; completedOnTime: number; complianceRate: number | null; avgSnoozes: number };
 };
 
 const funnelSteps: { label: string; rank: number }[] = [
@@ -359,11 +360,34 @@ async function leaderboard(scope: ReportScope, from: Date, to: Date, currentMont
     .sort((a, b) => b.revenue - a.revenue || b.won - a.won || b.calls - a.calls);
 }
 
+async function followUpComplianceStats(scope: ReportScope, from: Date, to: Date) {
+  const dataSource = await getDataSource();
+  const fromDate = from.toISOString().slice(0, 10);
+  const toDate = to.toISOString().slice(0, 10);
+
+  const query = dataSource
+    .getRepository(FollowUp)
+    .createQueryBuilder("fu")
+    .where("fu.deletedAt IS NULL")
+    .andWhere("fu.status != :cancelled", { cancelled: FollowUpStatus.CANCELLED })
+    .andWhere("fu.dueDate >= :fromDate AND fu.dueDate <= :toDate", { fromDate, toDate });
+  if (scope.userId) query.andWhere("fu.assignedToUserId = :userId", { userId: scope.userId });
+
+  const rows = await query.getMany();
+  const totalDue = rows.length;
+  const completedOnTime = rows.filter((item) => item.status === FollowUpStatus.COMPLETED && item.completedAt && item.completedAt.getTime() <= item.dueAt.getTime()).length;
+  const complianceRate = totalDue > 0 ? Math.round((completedOnTime / totalDue) * 100) : null;
+  const totalSnoozes = rows.reduce((sum, item) => sum + item.snoozeCount, 0);
+  const avgSnoozes = totalDue > 0 ? Math.round((totalSnoozes / totalDue) * 10) / 10 : 0;
+
+  return { totalDue, completedOnTime, complianceRate, avgSnoozes };
+}
+
 export async function getReportsView(input: { period: ReportPeriod; scope: ReportScope; scopeLabel: string }): Promise<ReportsView> {
   const { from, to, previousFrom, previousTo } = resolvePeriodRange(input.period);
   const currentMonth = monthKey();
 
-  const [current, previous, trend, cohort, outcomes, campaigns, heatmap, people] = await Promise.all([
+  const [current, previous, trend, cohort, outcomes, campaigns, heatmap, people, followUpCompliance] = await Promise.all([
     periodTotals(input.scope, from, to),
     periodTotals(input.scope, previousFrom, previousTo),
     revenueTrend(input.scope, from, to),
@@ -372,11 +396,11 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
     campaignPerformance(input.scope, from, to),
     activityHeatmap(input.scope, from, to),
     leaderboard(input.scope, from, to, currentMonth),
+    followUpComplianceStats(input.scope, from, to),
   ]);
 
   const targetTotals = sumKpiValues(people.map((person) => person.targets));
   const actualTotals = sumKpiValues(people.map((person) => person.actuals));
-  const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const conversionRate = current.leads > 0 ? Math.round((current.won / current.leads) * 1000) / 10 : null;
 
   return {
@@ -387,7 +411,12 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
       { label: "New leads", value: String(current.leads), delta: percentChange(current.leads, previous.leads), detail: "vs previous period" },
       { label: "Calls made", value: String(current.calls), delta: percentChange(current.calls, previous.calls), detail: people.length > 1 ? `across ${people.length} people` : "in this period" },
       { label: "Closed won", value: String(current.won), delta: percentChange(current.won, previous.won), detail: conversionRate === null ? "no new leads yet" : `${conversionRate}% of new leads` },
-      { label: "Revenue", value: currency.format(current.revenue), delta: percentChange(current.revenue, previous.revenue), detail: current.won > 0 ? `${currency.format(current.revenue / current.won)} avg deal` : "no deals closed" },
+      {
+        label: "Follow-up compliance",
+        value: followUpCompliance.complianceRate === null ? "—" : `${followUpCompliance.complianceRate}%`,
+        delta: null,
+        detail: followUpCompliance.totalDue > 0 ? `${followUpCompliance.completedOnTime} of ${followUpCompliance.totalDue} on time` : "no follow-ups due",
+      },
     ],
     revenueTrend: trend,
     revenueTotal: current.revenue,
@@ -405,5 +434,6 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
     },
     leaderboard: people,
     heatmap,
+    followUpCompliance,
   };
 }

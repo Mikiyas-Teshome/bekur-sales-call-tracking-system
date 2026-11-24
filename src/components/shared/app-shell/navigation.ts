@@ -1,10 +1,13 @@
 import {
   BarChart3,
   BriefcaseBusiness,
+  CalendarClock,
+  Columns3,
   History,
   LayoutGrid,
   Megaphone,
   Settings,
+  Target,
   UsersRound,
   Contact,
   type LucideIcon,
@@ -19,21 +22,21 @@ export type NavigationItem = {
 
 export const primaryNavigation: NavigationItem[] = [
   { href: "/", label: "Home", icon: LayoutGrid },
+  { href: "/follow-ups", label: "Follow-ups", icon: CalendarClock },
   { href: "/leads", label: "Leads", icon: Contact },
+  { href: "/pipeline", label: "Pipeline", icon: Columns3 },
   { href: "/calls", label: "Call Log", icon: History },
   { href: "/projects", label: "Projects", icon: BriefcaseBusiness },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/performance", label: "Performance", icon: Target },
   { href: "/team", label: "Team", icon: UsersRound },
 ];
 
 export const settingsNavigation: NavigationItem = { href: "/settings", label: "Settings", icon: Settings };
 
-export const mobileTabs: NavigationItem[] = primaryNavigation.filter(({ href }) =>
-  ["/", "/leads", "/campaigns", "/reports"].includes(href),
-);
-
 const navigationGuards: Record<string, PermissionKey> = {
+  "/follow-ups": "followups:view",
   "/team": "team:view",
   "/projects": "projects:view",
   "/calls": "leads:view",
@@ -48,11 +51,14 @@ export function navigationFor(permissions: PermissionSet) {
 
 const pageTitles: Record<string, string> = {
   "/": "Dashboard",
+  "/follow-ups": "Follow-ups",
   "/leads": "Leads",
+  "/pipeline": "Pipeline",
   "/calls": "Call Log",
   "/projects": "Projects",
   "/campaigns": "Campaigns",
   "/reports": "Reports",
+  "/performance": "Performance",
   "/team": "Team",
   "/settings": "Settings",
 };

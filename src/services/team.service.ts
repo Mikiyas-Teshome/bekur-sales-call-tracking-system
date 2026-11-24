@@ -83,6 +83,12 @@ export async function listTeamMembers() {
   return mapTeamMembers(users);
 }
 
+export async function listActiveUsersForSelect() {
+  const dataSource = await getDataSource();
+  const users = await dataSource.getRepository(User).find({ where: { active: true }, order: { fullName: "ASC" }, select: { id: true, code: true, fullName: true } });
+  return users.map((user) => ({ id: user.id, code: user.code, name: user.fullName }));
+}
+
 export type ListTeamMembersParams = { page: number; pageSize: number; search?: string; role?: string; status?: string };
 
 export async function listTeamMembersPage(params: ListTeamMembersParams): Promise<Paginated<Awaited<ReturnType<typeof mapTeamMembers>>[number]>> {

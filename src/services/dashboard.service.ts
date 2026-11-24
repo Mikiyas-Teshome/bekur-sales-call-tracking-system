@@ -1,6 +1,7 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { answeredOutcomes, callOutcomeTone, closedPipelineStages, midFunnelStages, Call, Client, PipelineStage } from "@/entities";
+import { answeredOutcomes, callOutcomeTone, closedPipelineStages, FollowUp, midFunnelStages, openFollowUpStatuses, Call, Client, PipelineStage } from "@/entities";
+import { formatDueBadge, todayInWorkspace } from "@/lib/follow-up-time";
 
 function initialsOf(name: string) {
   return name
@@ -65,50 +66,44 @@ export async function getTodayKpis() {
 
 export async function getFollowUps() {
   const dataSource = await getDataSource();
-  const calls = await dataSource
-    .getRepository(Call)
-    .createQueryBuilder("call")
-    .leftJoinAndSelect("call.client", "client")
-    .where("call.nextFollowUpDate IS NOT NULL")
-    .andWhere("call.deletedAt IS NULL")
+  return dataSource
+    .getRepository(FollowUp)
+    .createQueryBuilder("fu")
+    .leftJoinAndSelect("fu.client", "client")
+    .where("fu.deletedAt IS NULL")
+    .andWhere("client.deletedAt IS NULL")
+    .andWhere("fu.status IN (:...open)", { open: openFollowUpStatuses })
     .andWhere("client.pipelineStage NOT IN (:...closed)", { closed: closedPipelineStages })
-    .orderBy("call.nextFollowUpDate", "ASC")
+    .orderBy("fu.dueDate", "ASC")
+    .addOrderBy("fu.dueAt", "ASC")
     .limit(8)
     .getMany();
-
-  const seen = new Set<number>();
-  return calls.filter((call) => {
-    if (seen.has(call.clientId)) return false;
-    seen.add(call.clientId);
-    return true;
-  });
 }
 
 export async function getOverdueLeadsByAssignee() {
   const dataSource = await getDataSource();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInWorkspace();
 
   const rows = await dataSource
-    .getRepository(Client)
-    .createQueryBuilder("client")
-    .select("client.currentAssignedUserId", "userId")
+    .getRepository(FollowUp)
+    .createQueryBuilder("fu")
+    .innerJoin("fu.client", "client")
+    .select("fu.assignedToUserId", "userId")
     .addSelect("COUNT(*)", "count")
-    .where("client.pipelineStage NOT IN (:...closed)", { closed: closedPipelineStages })
-    .andWhere("client.currentAssignedUserId IS NOT NULL")
-    .andWhere((qb) => {
-      const subQuery = qb.subQuery().select("MAX(c.nextFollowUpDate)").from(Call, "c").where("c.clientId = client.id").andWhere("c.nextFollowUpDate IS NOT NULL").getQuery();
-      return `(${subQuery}) < :today`;
-    })
-    .setParameter("today", today)
-    .groupBy("client.currentAssignedUserId")
+    .where("fu.deletedAt IS NULL")
+    .andWhere("client.deletedAt IS NULL")
+    .andWhere("fu.status IN (:...open)", { open: openFollowUpStatuses })
+    .andWhere("fu.dueDate < :today", { today })
+    .groupBy("fu.assignedToUserId")
     .getRawMany<{ userId: number; count: string }>();
 
-  return rows.map((row) => ({ userId: row.userId, count: Number(row.count) }));
+  return rows.map((row) => ({ userId: Number(row.userId), count: Number(row.count) }));
 }
 
 export async function getAttentionCounts() {
   const dataSource = await getDataSource();
   const fourteenDaysAgo = new Date(Date.now() - 14 * 86_400_000);
+  const today = todayInWorkspace();
 
   const neverCalled = await dataSource
     .getRepository(Client)
@@ -118,10 +113,13 @@ export async function getAttentionCounts() {
     .getCount();
 
   const overdue = await dataSource
-    .getRepository(Call)
-    .createQueryBuilder("call")
-    .where("call.nextFollowUpDate < :today", { today: new Date().toISOString().slice(0, 10) })
-    .andWhere("call.deletedAt IS NULL")
+    .getRepository(FollowUp)
+    .createQueryBuilder("fu")
+    .innerJoin("fu.client", "client")
+    .where("fu.deletedAt IS NULL")
+    .andWhere("client.deletedAt IS NULL")
+    .andWhere("fu.status IN (:...open)", { open: openFollowUpStatuses })
+    .andWhere("fu.dueDate < :today", { today })
     .getCount();
 
   const goneQuiet = await dataSource
@@ -196,7 +194,7 @@ export async function getTodayDashboardView() {
   const [kpis, followUps, attention, recent, pipeline, weekly] = await Promise.all([getTodayKpis(), getFollowUps(), getAttentionCounts(), getRecentActivity(), getPipelineCounts(), getWeeklyCallVolume()]);
 
   const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInWorkspace();
 
   const todayKpis = [
     { label: "Leads assigned", value: String(kpis.leadsAssigned), delta: "", detail: "total in workspace" },
@@ -205,17 +203,16 @@ export async function getTodayDashboardView() {
     { label: "Revenue won", value: currency.format(kpis.revenueWon), delta: "", detail: "all time" },
   ];
 
-  const todayFollowUps = followUps.map((call) => {
-    const overdue = call.nextFollowUpDate !== null && call.nextFollowUpDate < today;
-    const dueTodayFlag = call.nextFollowUpDate === today;
+  const todayFollowUps = followUps.map((followUp) => {
+    const badge = formatDueBadge(followUp.dueDate, followUp.dueTime, today);
     return {
-      initials: initialsOf(call.client.displayName),
-      name: call.client.displayName,
-      company: call.client.businessName ?? "—",
-      stage: call.client.pipelineStage,
-      due: overdue ? "Overdue" : dueTodayFlag ? "Due today" : call.nextFollowUpDate ? new Date(`${call.nextFollowUpDate}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—",
-      tone: overdue ? "destructive" : dueTodayFlag ? "warning" : "primary",
-      clientCode: call.client.code,
+      initials: initialsOf(followUp.client.displayName),
+      name: followUp.client.displayName,
+      company: followUp.client.businessName ?? "—",
+      stage: followUp.client.pipelineStage,
+      due: badge.label,
+      tone: badge.tone,
+      clientCode: followUp.client.code,
     };
   });
 

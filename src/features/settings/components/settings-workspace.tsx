@@ -11,16 +11,34 @@ import { cn } from "@/lib/utils";
 import { updateProfileAction, changePasswordAction } from "@/actions/profile";
 import { registerDeviceTokenAction, updateNotificationPreferenceAction } from "@/actions/notifications";
 import { requestNotificationPermissionAndToken } from "@/lib/firebase-client";
+import { WorkspaceSettingsPanel, type WorkspaceSettingsProps } from "./workspace-settings-panel";
+import { OperationsAdminPanels, type AdminPlaybookRow, type AdminRepOption, type AdminRoutingRow, type AdminTemplateRow } from "./operations-admin-panels";
 
-const settingsTabs = ["Profile", "Notifications", "Security"] as const;
-type SettingsTab = (typeof settingsTabs)[number];
+const baseSettingsTabs = ["Profile", "Notifications", "Security"] as const;
+type SettingsTab = "Profile" | "Workspace" | "Operations" | "Notifications" | "Security";
 
 const fieldClass = "mt-2 h-11 w-full rounded-full border border-input bg-background px-4 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 type Profile = { fullName: string; email: string; phone: string | null; role: string; code: string };
 type NotificationPreferenceItem = { id: string; label: string; detail: string; channelPush: boolean; channelEmail: boolean };
 
-export function SettingsWorkspace({ profile, notificationPreferences }: { profile: Profile; notificationPreferences: NotificationPreferenceItem[] }) {
+export function SettingsWorkspace({
+  profile,
+  notificationPreferences,
+  workspaceSettings,
+  operationsAdmin,
+}: {
+  profile: Profile;
+  notificationPreferences: NotificationPreferenceItem[];
+  workspaceSettings?: WorkspaceSettingsProps | null;
+  operationsAdmin?: { templates: AdminTemplateRow[]; playbooks: AdminPlaybookRow[]; routingRules: AdminRoutingRow[]; reps: AdminRepOption[] } | null;
+}) {
+  const settingsTabs: SettingsTab[] = [
+    "Profile",
+    ...(workspaceSettings ? (["Workspace"] as const) : []),
+    ...(operationsAdmin ? (["Operations"] as const) : []),
+    ...baseSettingsTabs.slice(1),
+  ];
   const [activeTab, setActiveTab] = useState<SettingsTab>("Profile");
 
   return (
@@ -48,6 +66,8 @@ export function SettingsWorkspace({ profile, notificationPreferences }: { profil
       </div>
 
       {activeTab === "Profile" ? <ProfilePanel profile={profile} /> : null}
+      {activeTab === "Workspace" && workspaceSettings ? <WorkspaceSettingsPanel initial={workspaceSettings} /> : null}
+      {activeTab === "Operations" && operationsAdmin ? <OperationsAdminPanels {...operationsAdmin} /> : null}
       {activeTab === "Notifications" ? <NotificationsPanel initialPreferences={notificationPreferences} /> : null}
       {activeTab === "Security" ? <SecurityPanel /> : null}
     </div>

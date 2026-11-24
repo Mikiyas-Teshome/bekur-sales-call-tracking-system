@@ -167,3 +167,130 @@ export enum AuthTokenType {
   INVITE = "invite",
   PASSWORD_RESET = "password_reset",
 }
+
+export enum FollowUpType {
+  CALL = "Call",
+  WHATSAPP = "WhatsApp",
+  TELEGRAM = "Telegram",
+  DEMO = "Demo",
+  PROPOSAL = "Proposal",
+  ON_SITE_VISIT = "On-Site Visit",
+  EMAIL = "Email",
+}
+
+export enum FollowUpPriority {
+  LOW = "Low",
+  NORMAL = "Normal",
+  HIGH = "High",
+  URGENT = "Urgent",
+}
+
+export enum FollowUpStatus {
+  PENDING = "Pending",
+  SNOOZED = "Snoozed",
+  COMPLETED = "Completed",
+  CANCELLED = "Cancelled",
+}
+
+export const openFollowUpStatuses: FollowUpStatus[] = [FollowUpStatus.PENDING, FollowUpStatus.SNOOZED];
+
+export function followUpPriorityTone(priority: FollowUpPriority | string): StatusTone {
+  switch (priority) {
+    case FollowUpPriority.URGENT:
+      return "destructive";
+    case FollowUpPriority.HIGH:
+      return "warning";
+    case FollowUpPriority.LOW:
+      return "muted";
+    default:
+      return "primary";
+  }
+}
+
+export function followUpStatusTone(status: FollowUpStatus | string): StatusTone {
+  switch (status) {
+    case FollowUpStatus.COMPLETED:
+      return "success";
+    case FollowUpStatus.SNOOZED:
+      return "warning";
+    case FollowUpStatus.CANCELLED:
+      return "muted";
+    default:
+      return "primary";
+  }
+}
+
+export enum TargetCadence {
+  DAILY = "Daily",
+  WEEKLY = "Weekly",
+  MONTHLY = "Monthly",
+  QUARTERLY = "Quarterly",
+}
+
+export enum CallDirection {
+  OUTBOUND = "Outbound",
+  INBOUND = "Inbound",
+}
+
+export enum LeadPriority {
+  HOT = "Hot",
+  WARM = "Warm",
+  COLD = "Cold",
+}
+
+export enum ClinicType {
+  GENERAL_CLINIC = "General Clinic",
+  DENTAL = "Dental Clinic",
+  SPECIALTY = "Specialty Clinic",
+  HOSPITAL = "Hospital",
+  PHARMACY = "Pharmacy",
+  DIAGNOSTIC_LAB = "Diagnostic Lab",
+  OTHER = "Other",
+}
+
+export enum LossReason {
+  PRICE_BUDGET = "Price / Budget",
+  USING_COMPETITOR = "Using Competitor",
+  NO_DECISION_MAKER = "No Decision Maker",
+  TIMING_NOT_READY = "Timing / Not Ready",
+  MISSING_FEATURE = "Missing Feature",
+  UNRESPONSIVE = "Unresponsive",
+  OTHER = "Other",
+}
+
+export enum ActivityType {
+  NOTE = "Note",
+  WHATSAPP = "WhatsApp",
+  TELEGRAM = "Telegram",
+  EMAIL = "Email",
+  STAGE_CHANGE = "Stage Change",
+  ASSIGNMENT = "Assignment",
+  MERGE = "Merge",
+}
+
+export enum OutreachChannel {
+  WHATSAPP = "WhatsApp",
+  TELEGRAM = "Telegram",
+  EMAIL = "Email",
+}
+
+export enum TemplateLanguage {
+  ENGLISH = "English",
+  AMHARIC = "Amharic",
+}
+
+export enum RoutingStrategy {
+  ROUND_ROBIN = "Round Robin",
+  CAPACITY = "Capacity",
+}
+
+export function leadPriorityTone(priority: LeadPriority | string): StatusTone {
+  switch (priority) {
+    case LeadPriority.HOT:
+      return "destructive";
+    case LeadPriority.WARM:
+      return "warning";
+    default:
+      return "muted";
+  }
+}

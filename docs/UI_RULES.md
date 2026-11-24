@@ -15,7 +15,7 @@ The dashboard at `/` (`src/features/dashboard/today-dashboard.tsx`) is the real 
 | Circle icon buttons | `src/components/shared/app-shell/workspace-header.tsx` | `circleButtonClass`, `pillButtonClass` (re-exported from `@/components/shared/app-shell`). |
 | Filter dropdowns | `src/components/shared/filter-menu.tsx` | `FilterMenu` — a popover with checkmarks on `md+`, a native `<select>` pill below it. Use for every filter/sort control; never hand-roll another dropdown. |
 | Multi-field dialogs | `src/components/shared/responsive-dialog.tsx` | `ResponsiveDialog` — a centered dialog on `md+`, a draggable bottom sheet on mobile, exactly one mounted overlay root (switched by `useMediaQuery`, not by hiding one visually). Use for every dialog with more than one or two actions: forms, multi-step content, anything that could be tall. A single-action confirmation can stay a plain `Dialog`. |
-| Shell and navigation | `src/components/shared/app-shell/*` | Rail, header, mobile tab bar, dock drawer, command launcher, `useLauncher()`. |
+| Shell and navigation | `src/components/shared/app-shell/*` | Rail, header, mobile sidebar dock drawer, command launcher, `useLauncher()`. |
 | Theme | `src/components/shared/theme-provider.tsx`, `theme-toggle.tsx` | `next-themes`, class strategy, `themeOptions`. |
 | Empty and placeholder states | `src/components/shared/page-placeholder.tsx` | `PagePlaceholder`. |
 | Role-based access | `src/lib/roles.ts`, `src/components/shared/role-preview.tsx`, `role-gate.tsx` | `Role`, capability functions (`canAccessTeamPage`, `canAccessProjects`, `canReassignLeads`, `canViewTeamReports`, `canAccessWorkspaceSettings`, `canViewTeamDashboardScope`), `useRolePreview()`, `RolePreviewBanner`, `RolePreviewToggle`, `RoleGate`. |
@@ -97,7 +97,7 @@ Proportional figures everywhere; `tabular-nums` only in columns that must align 
 - Shadows: `shadow-card` on light cards, `shadow-float` on floating chrome (tab bar, dock, dropdowns, hero tooltip), `shadow-workspace` on the workspace panel, and the blue glow `shadow-[0_8px_20px_-8px_var(--primary)]` only on primary pills. No other shadows.
 - Card padding is `p-5`. Card content blocks are separated by `mt-5`/`mt-6`; a hero figure sits `mt-8` under its header.
 - Grid gaps are `gap-4` below `lg` and `gap-5` at `lg+`. Page sections are separated by `space-y-4 lg:space-y-5`.
-- Page gutters: mobile `px-4`, `sm:px-6`, desktop `px-8`. Mobile content ends with `pb-32` to clear the floating tab bar.
+- Page gutters: mobile `px-4`, `sm:px-6`, desktop `px-8`. Mobile content ends with `pb-8`.
 - Horizontal scrollers bleed to the gutter with `-mx-4 px-4` (or `-mx-5 px-5` inside a card), use `snap-x snap-mandatory`, and hide the scrollbar with `scrollbar-none`.
 
 ## 5. Controls
@@ -139,8 +139,8 @@ Rules:
 These are built and approved. Extend them by adding items to `src/components/shared/app-shell/navigation.ts`; do not restyle them.
 
 - **Desktop (`lg+`)**: dark canvas, white workspace panel inset `my-3 mr-3`, 80px rail fixed left that expands to 240px on hover intent (150ms) or keyboard focus and collapses after a click until the pointer leaves. Header is 96px tall: page title left; search pill (opens the launcher), theme button, notifications, avatar menu, and the primary "Log call" pill on the right.
-- **Scrolling is contained inside the rounded panel, not the page.** At `lg+` the outer shell and workspace panel are height-locked to the viewport (`lg:h-dvh` / `lg:h-[calc(100dvh-1.5rem)]`, `lg:overflow-hidden`); only `<main>` scrolls (`lg:min-h-0 lg:overflow-y-auto`). The rail and header never move and the panel's rounded corners stay on screen at every scroll position — this is deliberate, don't revert it to page-level (`body`) scrolling. Below `lg` the page scrolls normally (there's no rounded panel on mobile; the sticky app bar and fixed tab bar handle staying in place on their own).
-- **Mobile (`<lg`)**: white page, 64px sticky app bar: menu (opens the dock drawer), page title, search, notifications, primary Log-call circle. Floating frosted bottom tab bar (`inset-x-4`, `rounded-full`, `bg-background/90 backdrop-blur-xl`, `shadow-float`) with four expanding tabs: inactive tabs are 48px icon circles; the active tab grows into an `bg-accent text-primary` pill with its label. No FAB in the bar.
+- **Scrolling is contained inside the rounded panel, not the page.** At `lg+` the outer shell and workspace panel are height-locked to the viewport (`lg:h-dvh` / `lg:h-[calc(100dvh-1.5rem)]`, `lg:overflow-hidden`); only `<main>` scrolls (`lg:min-h-0 lg:overflow-y-auto`). The rail and header never move and the panel's rounded corners stay on screen at every scroll position — this is deliberate, don't revert it to page-level (`body`) scrolling. Below `lg` the page scrolls normally (there's no rounded panel on mobile; the sticky app bar handles staying in place on its own).
+- **Mobile (`<lg`)**: white page, 64px sticky app bar: menu (opens the left sidebar dock drawer), page title, search, notifications, primary Log-call circle. Navigation is handled exclusively by the left sidebar dock drawer (no bottom tab bar).
 - **Dock drawer**: left sheet on `canvas`, 300px, `rounded-r-[28px]`, brand, user card, full navigation, theme toggle, log out.
 - **Command launcher**: Ctrl/⌘+K, `CommandDialog` wrapped in a `Command` root, groups for Actions, Leads, Pages, Theme. New global actions are added here, not as extra header buttons.
 - Page titles come from `pageTitleFor()` in `navigation.ts`; a new route must be registered there.

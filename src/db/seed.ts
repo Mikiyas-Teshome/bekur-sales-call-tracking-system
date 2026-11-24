@@ -1,6 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { AppDataSource } from "./data-source";
+import { getDataSource } from "./data-source";
 import { CallOutcome, CampaignPlatform, CampaignStatus, PipelineStage, ProjectStatus } from "../entities/enums";
 import { User } from "../entities/user.entity";
 import { Role } from "../entities/role.entity";
@@ -13,7 +13,7 @@ const adminEmail = "ewenetmikiyas@gmail.com";
 const adminPassword = "Bekur-Admin-2026!";
 
 async function main() {
-  const dataSource = await AppDataSource.initialize();
+  const dataSource = await getDataSource();
 
   const roleRepo = dataSource.getRepository(Role);
   const administratorRole = await roleRepo.findOneOrFail({ where: { code: "administrator" } });
