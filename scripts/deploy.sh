@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -z "${APP_DIR:-}" ]]; then
+  if [[ -f "$SCRIPT_DIR/package.json" ]]; then
+    APP_DIR="$SCRIPT_DIR"
+  else
+    APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+  fi
+fi
 BRANCH="${BRANCH:-master}"
 PM2_APP_NAME="${PM2_APP_NAME:-bekur-sales}"
 PORT="${PORT:-3000}"
