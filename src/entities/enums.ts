@@ -284,6 +284,116 @@ export enum RoutingStrategy {
   CAPACITY = "Capacity",
 }
 
+export enum LeadSource {
+  CAMPAIGN = "Campaign",
+  FIELD_WALK_IN = "Field Walk-in",
+  FIELD_REFERRAL = "Field Referral",
+  EVENT_EXPO = "Event / Expo",
+  PARTNER = "Partner",
+  INBOUND = "Inbound",
+}
+
+export enum VisitType {
+  COLD_WALK_IN = "Cold Walk-in",
+  SCHEDULED_VISIT = "Scheduled Visit",
+  FOLLOW_UP_VISIT = "Follow-up Visit",
+  ON_SITE_DEMO = "On-Site Demo",
+  CONTRACT_CLOSING = "Contract / Closing",
+}
+
+export enum VisitOutcome {
+  MET_INTERESTED = "Met - Interested",
+  MET_DEMO_GIVEN = "Met - Demo Given",
+  MET_PROPOSAL_HANDED = "Met - Proposal Handed Over",
+  MET_FOLLOW_UP_SCHEDULED = "Met - Follow-up Scheduled",
+  MET_NOT_NOW = "Met - Not Now",
+  MET_USING_COMPETITOR = "Met - Using Competitor",
+  MET_NOT_INTERESTED = "Met - Not Interested",
+  MET_GATEKEEPER = "Met Gatekeeper Only",
+  DECISION_MAKER_ABSENT = "Decision Maker Absent",
+  LEFT_MATERIALS = "Left Materials / Brochure",
+  CLINIC_CLOSED_MOVED = "Clinic Closed / Relocated",
+  WRONG_ADDRESS = "Wrong Address",
+  CONVERTED_SALE = "Converted / Sale",
+  DO_NOT_VISIT = "Do Not Visit",
+}
+
+export const visitOutcomeGroups: { label: string; outcomes: VisitOutcome[] }[] = [
+  {
+    label: "Met Decision Maker",
+    outcomes: [
+      VisitOutcome.MET_INTERESTED,
+      VisitOutcome.MET_DEMO_GIVEN,
+      VisitOutcome.MET_PROPOSAL_HANDED,
+      VisitOutcome.MET_FOLLOW_UP_SCHEDULED,
+      VisitOutcome.MET_NOT_NOW,
+      VisitOutcome.MET_USING_COMPETITOR,
+      VisitOutcome.MET_NOT_INTERESTED,
+    ],
+  },
+  {
+    label: "Gatekeeper / Partial",
+    outcomes: [VisitOutcome.MET_GATEKEEPER, VisitOutcome.DECISION_MAKER_ABSENT, VisitOutcome.LEFT_MATERIALS],
+  },
+  {
+    label: "Site Status",
+    outcomes: [VisitOutcome.CLINIC_CLOSED_MOVED, VisitOutcome.WRONG_ADDRESS],
+  },
+  {
+    label: "Final",
+    outcomes: [VisitOutcome.CONVERTED_SALE, VisitOutcome.DO_NOT_VISIT],
+  },
+];
+
+export const decisionMakerMetOutcomes: VisitOutcome[] = [
+  VisitOutcome.MET_INTERESTED,
+  VisitOutcome.MET_DEMO_GIVEN,
+  VisitOutcome.MET_PROPOSAL_HANDED,
+  VisitOutcome.MET_FOLLOW_UP_SCHEDULED,
+  VisitOutcome.MET_NOT_NOW,
+  VisitOutcome.MET_USING_COMPETITOR,
+  VisitOutcome.MET_NOT_INTERESTED,
+  VisitOutcome.CONVERTED_SALE,
+];
+
+export function visitOutcomeTone(outcome: VisitOutcome | string): StatusTone {
+  switch (outcome) {
+    case VisitOutcome.CONVERTED_SALE:
+    case VisitOutcome.MET_INTERESTED:
+    case VisitOutcome.MET_DEMO_GIVEN:
+    case VisitOutcome.MET_PROPOSAL_HANDED:
+      return "success";
+    case VisitOutcome.MET_GATEKEEPER:
+    case VisitOutcome.DECISION_MAKER_ABSENT:
+    case VisitOutcome.LEFT_MATERIALS:
+      return "muted";
+    case VisitOutcome.MET_FOLLOW_UP_SCHEDULED:
+    case VisitOutcome.MET_NOT_NOW:
+      return "warning";
+    case VisitOutcome.MET_NOT_INTERESTED:
+    case VisitOutcome.MET_USING_COMPETITOR:
+    case VisitOutcome.CLINIC_CLOSED_MOVED:
+    case VisitOutcome.WRONG_ADDRESS:
+    case VisitOutcome.DO_NOT_VISIT:
+      return "destructive";
+    default:
+      return "primary";
+  }
+}
+
+export function leadSourceTone(source: LeadSource | string): StatusTone {
+  switch (source) {
+    case LeadSource.FIELD_WALK_IN:
+    case LeadSource.FIELD_REFERRAL:
+      return "primary";
+    case LeadSource.EVENT_EXPO:
+    case LeadSource.PARTNER:
+      return "accent";
+    default:
+      return "muted";
+  }
+}
+
 export function leadPriorityTone(priority: LeadPriority | string): StatusTone {
   switch (priority) {
     case LeadPriority.HOT:

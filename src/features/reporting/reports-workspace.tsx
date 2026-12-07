@@ -174,6 +174,7 @@ export function ReportsWorkspace({ view, people, filters }: { view: ReportsView;
             <FunnelCard view={view} />
             <OutcomesCard view={view} />
           </section>
+          <ChannelComparisonCard view={view} />
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-5">
             <CampaignTable view={view} mode="efficiency" />
             <TargetsCard view={view} person={selectedPerson} canManage={canManageTargets} onSetTargets={setTargetPerson} />
@@ -500,6 +501,49 @@ function ConversionTiles({ view }: { view: ReportsView }) {
   );
 }
 
+function ChannelComparisonCard({ view }: { view: ReportsView }) {
+  return (
+    <Surface>
+      <SurfaceHeader>
+        <div className="min-w-0">
+          <SurfaceTitle>Channel comparison</SurfaceTitle>
+          <p className="mt-1 text-sm text-muted-foreground">Inside sales calls vs. in-person direct sales visits.</p>
+        </div>
+      </SurfaceHeader>
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
+        {view.channelComparison.map((row) => (
+          <div key={row.channel} className="rounded-2xl border border-border bg-muted/40 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold">{row.channel}</p>
+              <span className={cn(chipClass, row.channel === "In-Person Visits" ? toneChipClasses.primary : toneChipClasses.accent)}>
+                {row.activities} logged
+              </span>
+            </div>
+            <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+              <div>
+                <p className="text-[11px] text-muted-foreground">Reach</p>
+                <p className="mt-1 text-sm font-bold">{row.reachRate === null ? "—" : `${row.reachRate}%`}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Demos</p>
+                <p className="mt-1 text-sm font-bold tabular-nums">{row.demos}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Won</p>
+                <p className="mt-1 text-sm font-bold text-success tabular-nums">{row.won}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Revenue</p>
+                <p className="mt-1 text-sm font-bold tabular-nums">{currency.format(row.revenue)}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Surface>
+  );
+}
+
 function StageConversionCard({ view }: { view: ReportsView }) {
   return (
     <Surface>
@@ -558,6 +602,7 @@ function LeaderboardCard({ view, canManage, onSetTargets }: { view: ReportsView;
                 <tr>
                   <th className="pb-3 font-medium">Person</th>
                   <th className="pb-3 font-medium">Calls</th>
+                  <th className="pb-3 font-medium">Visits</th>
                   <th className="pb-3 font-medium">Contact rate</th>
                   <th className="pb-3 font-medium">Won</th>
                   <th className="pb-3 font-medium">Revenue</th>
@@ -580,6 +625,7 @@ function LeaderboardCard({ view, canManage, onSetTargets }: { view: ReportsView;
                       </span>
                     </td>
                     <td className="py-3 font-semibold tabular-nums">{rep.calls}</td>
+                    <td className="py-3 font-semibold tabular-nums">{rep.visits}</td>
                     <td className="py-3">
                       <span className="font-semibold">{rep.contactRate === null ? "—" : `${rep.contactRate}%`}</span>
                       <div className="mt-1 h-1.5 w-20 rounded-full bg-muted">

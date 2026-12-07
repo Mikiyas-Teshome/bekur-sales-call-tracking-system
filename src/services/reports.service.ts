@@ -1,6 +1,6 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { answeredOutcomes, Call, Campaign, Client, FollowUp, FollowUpStatus, PipelineStage, User } from "@/entities";
+import { answeredOutcomes, Call, CallOutcome, Campaign, Client, decisionMakerMetOutcomes, FollowUp, FollowUpStatus, PipelineStage, SalesVisit, User, VisitOutcome, VisitType } from "@/entities";
 import { attainment, emptyKpiValues, kpiMetrics, sumKpiValues, type KpiValues } from "@/lib/kpi-metrics";
 import { monthKey, monthKeyLabel, monthKeyRange, resolvePeriodRange, type ReportPeriod } from "@/lib/report-periods";
 import { getKpiActuals, getKpiTargets } from "@/services/kpi.service";
@@ -26,7 +26,8 @@ export type ReportsView = {
   callsAnalyzed: number;
   campaigns: { name: string; project: string; leads: number; calls: number; won: number; revenue: number; roas: number | null; share: number }[];
   targets: { monthLabel: string; monthKey: string; metrics: { key: string; label: string; kind: "count" | "currency"; actual: number; target: number; attainment: number | null }[] };
-  leaderboard: { code: string; initials: string; name: string; role: string; calls: number; contactRate: number | null; won: number; revenue: number; monthAttainment: number | null; targets: KpiValues; actuals: KpiValues }[];
+  leaderboard: { code: string; initials: string; name: string; role: string; calls: number; visits: number; contactRate: number | null; won: number; revenue: number; monthAttainment: number | null; targets: KpiValues; actuals: KpiValues }[];
+  channelComparison: { channel: string; activities: number; reachRate: number | null; demos: number; won: number; revenue: number }[];
   heatmap: { days: string[]; blocks: string[]; counts: number[][]; levels: number[][] };
   followUpCompliance: { totalDue: number; completedOnTime: number; complianceRate: number | null; avgSnoozes: number };
 };
@@ -109,11 +110,32 @@ async function periodTotals(scope: ReportScope, from: Date, to: Date) {
     .setParameter("won", PipelineStage.CLOSED_WON);
   if (scope.userId) callQuery.andWhere("call.loggedByUserId = :userId", { userId: scope.userId });
 
+  const visitQuery = dataSource
+    .getRepository(SalesVisit)
+    .createQueryBuilder("visit")
+    .select("COUNT(*)", "visits")
+    .addSelect("COUNT(DISTINCT visit.clientId) FILTER (WHERE visit.pipelineStageAfter = :won)", "won")
+    .addSelect("COALESCE(SUM(visit.dealValue) FILTER (WHERE visit.pipelineStageAfter = :won), 0)", "revenue")
+    .where("visit.deletedAt IS NULL")
+    .andWhere("visit.visitedAt >= :from AND visit.visitedAt < :to", { from, to })
+    .setParameter("won", PipelineStage.CLOSED_WON);
+  if (scope.userId) visitQuery.andWhere("visit.visitedByUserId = :userId", { userId: scope.userId });
+
   const leadQuery = dataSource.getRepository(Client).createQueryBuilder("client").select("COUNT(*)", "leads").where("client.deletedAt IS NULL").andWhere("client.createdAt >= :from AND client.createdAt < :to", { from, to });
   if (scope.userId) leadQuery.andWhere("client.currentAssignedUserId = :userId", { userId: scope.userId });
 
-  const [callRow, leadRow] = await Promise.all([callQuery.getRawOne<{ calls: string; won: string; revenue: string }>(), leadQuery.getRawOne<{ leads: string }>()]);
-  return { calls: Number(callRow?.calls ?? 0), won: Number(callRow?.won ?? 0), revenue: Number(callRow?.revenue ?? 0), leads: Number(leadRow?.leads ?? 0) };
+  const [callRow, visitRow, leadRow] = await Promise.all([
+    callQuery.getRawOne<{ calls: string; won: string; revenue: string }>(),
+    visitQuery.getRawOne<{ visits: string; won: string; revenue: string }>(),
+    leadQuery.getRawOne<{ leads: string }>(),
+  ]);
+  return {
+    calls: Number(callRow?.calls ?? 0),
+    visits: Number(visitRow?.visits ?? 0),
+    won: Number(callRow?.won ?? 0) + Number(visitRow?.won ?? 0),
+    revenue: Number(callRow?.revenue ?? 0) + Number(visitRow?.revenue ?? 0),
+    leads: Number(leadRow?.leads ?? 0),
+  };
 }
 
 async function revenueTrend(scope: ReportScope, from: Date, to: Date) {
@@ -349,6 +371,7 @@ async function leaderboard(scope: ReportScope, from: Date, to: Date, currentMont
         name: user.fullName,
         role: user.role.name,
         calls: actual.calls,
+        visits: actual.visits,
         contactRate: called > 0 ? Math.round((Number(reach?.clientsReached ?? 0) / called) * 100) : null,
         won: actual.dealsWon,
         revenue: actual.revenue,
@@ -383,11 +406,78 @@ async function followUpComplianceStats(scope: ReportScope, from: Date, to: Date)
   return { totalDue, completedOnTime, complianceRate, avgSnoozes };
 }
 
+async function channelComparisonStats(scope: ReportScope, from: Date, to: Date) {
+  const dataSource = await getDataSource();
+
+  const callQ = dataSource
+    .getRepository(Call)
+    .createQueryBuilder("call")
+    .select("COUNT(*)", "total")
+    .addSelect("COUNT(*) FILTER (WHERE call.outcome IN (:...answered))", "reached")
+    .addSelect("COUNT(*) FILTER (WHERE call.outcome = :demoOutcome OR call.pipelineStageAfter IN (:...demoStages))", "demos")
+    .addSelect("COUNT(DISTINCT call.clientId) FILTER (WHERE call.pipelineStageAfter = :won)", "won")
+    .addSelect("COALESCE(SUM(call.dealValue) FILTER (WHERE call.pipelineStageAfter = :won), 0)", "revenue")
+    .where("call.deletedAt IS NULL")
+    .andWhere("call.calledAt >= :from AND call.calledAt < :to", { from, to })
+    .setParameters({
+      answered: answeredOutcomes,
+      demoOutcome: CallOutcome.ANSWERED_REQUESTED_DEMO,
+      demoStages: [PipelineStage.DEMO_SCHEDULED, PipelineStage.DEMO_COMPLETED],
+      won: PipelineStage.CLOSED_WON,
+    });
+  if (scope.userId) callQ.andWhere("call.loggedByUserId = :userId", { userId: scope.userId });
+
+  const visitQ = dataSource
+    .getRepository(SalesVisit)
+    .createQueryBuilder("visit")
+    .select("COUNT(*)", "total")
+    .addSelect("COUNT(*) FILTER (WHERE visit.decisionMakerMet = true OR visit.outcome IN (:...dmOutcomes))", "reached")
+    .addSelect("COUNT(*) FILTER (WHERE visit.visitType = :demoType OR visit.outcome = :demoOutcome)", "demos")
+    .addSelect("COUNT(DISTINCT visit.clientId) FILTER (WHERE visit.pipelineStageAfter = :won)", "won")
+    .addSelect("COALESCE(SUM(visit.dealValue) FILTER (WHERE visit.pipelineStageAfter = :won), 0)", "revenue")
+    .where("visit.deletedAt IS NULL")
+    .andWhere("visit.visitedAt >= :from AND visit.visitedAt < :to", { from, to })
+    .setParameters({
+      dmOutcomes: decisionMakerMetOutcomes,
+      demoType: VisitType.ON_SITE_DEMO,
+      demoOutcome: VisitOutcome.MET_DEMO_GIVEN,
+      won: PipelineStage.CLOSED_WON,
+    });
+  if (scope.userId) visitQ.andWhere("visit.visitedByUserId = :userId", { userId: scope.userId });
+
+  const [c, v] = await Promise.all([
+    callQ.getRawOne<{ total: string; reached: string; demos: string; won: string; revenue: string }>(),
+    visitQ.getRawOne<{ total: string; reached: string; demos: string; won: string; revenue: string }>(),
+  ]);
+
+  const cTotal = Number(c?.total ?? 0);
+  const vTotal = Number(v?.total ?? 0);
+
+  return [
+    {
+      channel: "Sales Calls",
+      activities: cTotal,
+      reachRate: cTotal > 0 ? Math.round((Number(c?.reached ?? 0) / cTotal) * 100) : null,
+      demos: Number(c?.demos ?? 0),
+      won: Number(c?.won ?? 0),
+      revenue: Number(c?.revenue ?? 0),
+    },
+    {
+      channel: "In-Person Visits",
+      activities: vTotal,
+      reachRate: vTotal > 0 ? Math.round((Number(v?.reached ?? 0) / vTotal) * 100) : null,
+      demos: Number(v?.demos ?? 0),
+      won: Number(v?.won ?? 0),
+      revenue: Number(v?.revenue ?? 0),
+    },
+  ];
+}
+
 export async function getReportsView(input: { period: ReportPeriod; scope: ReportScope; scopeLabel: string }): Promise<ReportsView> {
   const { from, to, previousFrom, previousTo } = resolvePeriodRange(input.period);
   const currentMonth = monthKey();
 
-  const [current, previous, trend, cohort, outcomes, campaigns, heatmap, people, followUpCompliance] = await Promise.all([
+  const [current, previous, trend, cohort, outcomes, campaigns, heatmap, people, followUpCompliance, channelComparison] = await Promise.all([
     periodTotals(input.scope, from, to),
     periodTotals(input.scope, previousFrom, previousTo),
     revenueTrend(input.scope, from, to),
@@ -397,6 +487,7 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
     activityHeatmap(input.scope, from, to),
     leaderboard(input.scope, from, to, currentMonth),
     followUpComplianceStats(input.scope, from, to),
+    channelComparisonStats(input.scope, from, to),
   ]);
 
   const targetTotals = sumKpiValues(people.map((person) => person.targets));
@@ -409,7 +500,7 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
     scopeLabel: input.scopeLabel,
     summary: [
       { label: "New leads", value: String(current.leads), delta: percentChange(current.leads, previous.leads), detail: "vs previous period" },
-      { label: "Calls made", value: String(current.calls), delta: percentChange(current.calls, previous.calls), detail: people.length > 1 ? `across ${people.length} people` : "in this period" },
+      { label: "Calls & visits", value: `${current.calls} / ${current.visits}`, delta: percentChange(current.calls + current.visits, previous.calls + previous.visits), detail: `${current.calls} calls · ${current.visits} visits` },
       { label: "Closed won", value: String(current.won), delta: percentChange(current.won, previous.won), detail: conversionRate === null ? "no new leads yet" : `${conversionRate}% of new leads` },
       {
         label: "Follow-up compliance",
@@ -433,6 +524,7 @@ export async function getReportsView(input: { period: ReportPeriod; scope: Repor
       metrics: kpiMetrics.map((metric) => ({ key: metric.key, label: metric.label, kind: metric.kind, actual: actualTotals[metric.key], target: targetTotals[metric.key], attainment: attainment(actualTotals[metric.key], targetTotals[metric.key]) })),
     },
     leaderboard: people,
+    channelComparison,
     heatmap,
     followUpCompliance,
   };

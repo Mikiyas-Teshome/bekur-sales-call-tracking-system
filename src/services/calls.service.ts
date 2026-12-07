@@ -95,6 +95,7 @@ export async function getCallHistoryView(clientId: number) {
     stage: call.pipelineStageAfter as string,
     note: call.outcomeNote ?? "",
     date: call.calledAt.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).replace(",", " ·"),
+    calledAt: call.calledAt.toISOString(),
     value: call.dealValue ? `$${Number(call.dealValue).toLocaleString()}` : null,
     rep: call.loggedByUser.fullName,
   }));
@@ -130,7 +131,7 @@ export async function logCall(input: {
         clientId: client.id,
         loggedByUserId: input.loggedByUserId,
         campaignId: client.campaignId,
-        projectId: client.campaign.projectId,
+        projectId: client.campaign?.projectId ?? client.projectId ?? null,
         calledAt: resolveCallTimestamp(input.calledAt),
         outcome: input.outcome,
         outcomeNote: input.outcomeNote,

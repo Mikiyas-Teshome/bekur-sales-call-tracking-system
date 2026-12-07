@@ -16,6 +16,13 @@ export type Lead = {
   nextFollowUp: string;
   callCount: number;
   attention: "overdue" | "today" | "clear";
+  leadSource?: string;
+  visitCount?: number;
+  lastVisit?: string;
+  address?: string | null;
+  landmark?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
 };
 
 export const leads: Lead[] = [

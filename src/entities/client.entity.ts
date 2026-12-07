@@ -1,8 +1,10 @@
 import { BeforeInsert, Column, CreateDateColumn, DeleteDateColumn, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
-import { ClinicType, LeadPriority, LossReason, PipelineStage } from "./enums";
+import { ClinicType, LeadPriority, LeadSource, LossReason, PipelineStage } from "./enums";
 import type { Campaign } from "./campaign.entity";
+import type { Project } from "./project.entity";
 import type { User } from "./user.entity";
 import type { Call } from "./call.entity";
+import type { SalesVisit } from "./sales-visit.entity";
 import type { ClientAssignment } from "./client-assignment.entity";
 import type { FollowUp } from "./follow-up.entity";
 import type { Tag } from "./tag.entity";
@@ -24,11 +26,19 @@ export class Client {
 
   @Column({ type: "varchar", nullable: true }) email: string | null;
 
-  @Column({ type: "int" }) campaignId: number;
+  @Column({ type: "enum", enum: LeadSource, default: LeadSource.CAMPAIGN }) leadSource: LeadSource;
 
-  @ManyToOne("Campaign", (campaign: Campaign) => campaign.clients, { onDelete: "RESTRICT" })
+  @Column({ type: "int", nullable: true }) campaignId: number | null;
+
+  @ManyToOne("Campaign", (campaign: Campaign) => campaign.clients, { nullable: true, onDelete: "RESTRICT" })
   @JoinColumn({ name: "campaignId" })
-  campaign: Campaign;
+  campaign: Campaign | null;
+
+  @Column({ type: "int", nullable: true }) projectId: number | null;
+
+  @ManyToOne("Project", { nullable: true, onDelete: "RESTRICT" })
+  @JoinColumn({ name: "projectId" })
+  project: Project | null;
 
   @Column({ type: "int", nullable: true }) currentAssignedUserId: number | null;
 
@@ -49,6 +59,14 @@ export class Client {
   @Column({ type: "varchar", nullable: true }) city: string | null;
 
   @Column({ type: "varchar", nullable: true }) subCity: string | null;
+
+  @Column({ type: "text", nullable: true }) address: string | null;
+
+  @Column({ type: "varchar", nullable: true }) landmark: string | null;
+
+  @Column({ type: "decimal", precision: 10, scale: 7, nullable: true }) latitude: string | null;
+
+  @Column({ type: "decimal", precision: 10, scale: 7, nullable: true }) longitude: string | null;
 
   @Column({ type: "varchar", nullable: true }) currentSoftware: string | null;
 
@@ -73,6 +91,8 @@ export class Client {
   tags: Tag[];
 
   @OneToMany("Call", (call: Call) => call.client) calls: Call[];
+
+  @OneToMany("SalesVisit", (visit: SalesVisit) => visit.client) salesVisits: SalesVisit[];
 
   @OneToMany("FollowUp", (followUp: FollowUp) => followUp.client) followUps: FollowUp[];
 

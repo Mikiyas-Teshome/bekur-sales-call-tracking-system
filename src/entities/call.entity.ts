@@ -21,17 +21,17 @@ export class Call {
   @JoinColumn({ name: "loggedByUserId" })
   loggedByUser: User;
 
-  @Column({ type: "int" }) campaignId: number;
+  @Column({ type: "int", nullable: true }) campaignId: number | null;
 
-  @ManyToOne("Campaign", (campaign: Campaign) => campaign.calls, { onDelete: "RESTRICT" })
+  @ManyToOne("Campaign", (campaign: Campaign) => campaign.calls, { nullable: true, onDelete: "RESTRICT" })
   @JoinColumn({ name: "campaignId" })
-  campaign: Campaign;
+  campaign: Campaign | null;
 
-  @Column({ type: "int" }) projectId: number;
+  @Column({ type: "int", nullable: true }) projectId: number | null;
 
-  @ManyToOne("Project", { onDelete: "RESTRICT" })
+  @ManyToOne("Project", { nullable: true, onDelete: "RESTRICT" })
   @JoinColumn({ name: "projectId" })
-  project: Project;
+  project: Project | null;
 
   @Column({ type: "timestamptz" }) calledAt: Date;
 

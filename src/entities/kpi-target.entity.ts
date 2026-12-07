@@ -19,6 +19,8 @@ export class KpiTarget {
 
   @Column({ type: "int", default: 0 }) callsTarget: number;
 
+  @Column({ type: "int", default: 0 }) visitsTarget: number;
+
   @Column({ type: "int", default: 0 }) contactsTarget: number;
 
   @Column({ type: "int", default: 0 }) demosTarget: number;

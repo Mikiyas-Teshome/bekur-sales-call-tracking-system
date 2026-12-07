@@ -22,6 +22,8 @@ export class WorkspaceSettings {
 
   @Column({ type: "int", default: 3 }) snoozeEscalationThreshold: number;
 
+  @Column({ type: "boolean", default: false }) requireGpsOnVisit: boolean;
+
   @Column({ type: "jsonb", default: () => "'{\"Qualified\":25,\"Demo Scheduled\":40,\"Demo Completed\":55,\"Proposal Sent\":70,\"Negotiation\":85}'" })
   stageProbabilities: Record<string, number>;
 

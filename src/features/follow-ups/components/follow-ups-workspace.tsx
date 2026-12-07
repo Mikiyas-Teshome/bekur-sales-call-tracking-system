@@ -27,6 +27,7 @@ import { FilterMenu } from "@/components/shared/filter-menu";
 import { PaginationControls } from "@/components/shared/pagination-controls";
 import { chipClass, primaryPillClass, softPillClass, toneChipClasses } from "@/components/shared/pill";
 import { QuickLogCall } from "@/features/clients/components/quick-log-call";
+import { QuickLogVisit } from "@/features/visits/components/quick-log-visit";
 import { useRolePreview } from "@/components/shared/role-preview";
 import { hasPermission } from "@/lib/permissions";
 import { useSearchParamsUpdater } from "@/lib/use-search-params-updater";
@@ -118,6 +119,11 @@ export function FollowUpsWorkspace({
   const [snoozingItem, setSnoozingItem] = useState<FollowUpItem | null>(null);
   const [completingItem, setCompletingItem] = useState<FollowUpItem | null>(null);
   const [loggingCallItem, setLoggingCallItem] = useState<FollowUpItem | null>(null);
+  const [loggingVisitItem, setLoggingVisitItem] = useState<FollowUpItem | null>(null);
+  const openActivityForFollowUp = (item: FollowUpItem) => {
+    if (item.type === FollowUpType.ON_SITE_VISIT) setLoggingVisitItem(item);
+    else setLoggingCallItem(item);
+  };
   const [focusOpen, setFocusOpen] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -263,7 +269,7 @@ export function FollowUpsWorkspace({
       {viewMode === "agenda" ? (
         <FollowUpAgenda
           items={agendaItems}
-          onLogCall={(item) => setLoggingCallItem(item)}
+          onLogCall={openActivityForFollowUp}
           onSnooze={(item) => setSnoozingItem(item)}
         />
       ) : (
@@ -409,8 +415,8 @@ export function FollowUpsWorkspace({
                                 <MessageCircle className="size-4" />
                               </a>
                               {isOpen && canManage ? (
-                                <button type="button" onClick={() => setLoggingCallItem(item)} className={cn(primaryPillClass, "h-10 px-3.5 text-xs")}>
-                                  Log call
+                                <button type="button" onClick={() => openActivityForFollowUp(item)} className={cn(primaryPillClass, "h-10 px-3.5 text-xs")}>
+                                  {item.type === FollowUpType.ON_SITE_VISIT ? "Log visit" : "Log call"}
                                 </button>
                               ) : null}
                               {isOpen && canManage ? (
@@ -489,8 +495,8 @@ export function FollowUpsWorkspace({
                         </a>
                         {isOpen && canManage ? (
                           <>
-                            <button type="button" onClick={() => setLoggingCallItem(item)} className={cn(primaryPillClass, "h-11 flex-1 px-4 text-xs")}>
-                              Log call
+                            <button type="button" onClick={() => openActivityForFollowUp(item)} className={cn(primaryPillClass, "h-11 flex-1 px-4 text-xs")}>
+                              {item.type === FollowUpType.ON_SITE_VISIT ? "Log visit" : "Log call"}
                             </button>
                             <button type="button" onClick={() => setSnoozingItem(item)} className={cn(softPillClass, "h-11 px-3.5 text-xs")}>
                               Snooze
@@ -549,6 +555,13 @@ export function FollowUpsWorkspace({
         completeFollowUpId={loggingCallItem?.id}
         open={Boolean(loggingCallItem)}
         onOpenChange={(open) => !open && setLoggingCallItem(null)}
+      />
+
+      <QuickLogVisit
+        lead={loggingVisitItem ? itemToLead(loggingVisitItem) : null}
+        completeFollowUpId={loggingVisitItem?.id}
+        open={Boolean(loggingVisitItem)}
+        onOpenChange={(open) => !open && setLoggingVisitItem(null)}
       />
     </div>
   );

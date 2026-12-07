@@ -3,7 +3,7 @@ import { listLeads, listDistinctCampaignNames } from "@/services/clients.service
 import { listTeamMembers } from "@/services/team.service";
 import { listCampaigns } from "@/services/campaigns.service";
 import { DEFAULT_PAGE_SIZE, parsePage, parseParam } from "@/lib/pagination";
-import { PipelineStage } from "@/entities";
+import { LeadSource, PipelineStage } from "@/entities";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +16,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
   const view = parseParam(params.view, "All leads") as "All leads" | "Needs attention" | "No calls yet" | "Overdue follow-up";
   const campaignFilter = parseParam(params.campaign, "All campaigns");
   const stageFilter = parseParam(params.stage, "All stages");
+  const sourceFilter = parseParam(params.source, "All sources");
   const sort = parseParam(params.sort, "Newest follow-up") as "Newest follow-up" | "Oldest follow-up" | "Most calls" | "Name A-Z";
 
   const [result, team, campaignNames, campaigns] = await Promise.all([
-    listLeads({ page, pageSize: DEFAULT_PAGE_SIZE, search: search || undefined, campaign: campaignFilter, stage: stageFilter, view, sort }),
+    listLeads({ page, pageSize: DEFAULT_PAGE_SIZE, search: search || undefined, campaign: campaignFilter, stage: stageFilter, source: sourceFilter, view, sort }),
     listTeamMembers(),
     listDistinctCampaignNames(),
     listCampaigns(),
@@ -28,6 +29,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
   const assignableReps = team.map((member) => ({ code: member.id, name: member.name, initials: member.initials, role: member.role as string, activeLeads: member.leads }));
   const campaignOptions = campaigns.map((campaign) => ({ code: campaign.id, name: campaign.name }));
   const stageOptions = Object.values(PipelineStage);
+  const sourceOptions = Object.values(LeadSource);
 
   return (
     <LeadsWorkspace
@@ -36,7 +38,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
       campaignNames={campaignNames}
       campaignOptions={campaignOptions}
       stageOptions={stageOptions}
-      filters={{ search, view, campaign: campaignFilter, stage: stageFilter, sort }}
+      sourceOptions={sourceOptions}
+      filters={{ search, view, campaign: campaignFilter, stage: stageFilter, source: sourceFilter, sort }}
     />
   );
 }

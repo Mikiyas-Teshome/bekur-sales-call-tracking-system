@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ArrowDownUp, Check, Filter, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
+import { ArrowDownUp, Check, Filter, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
 import { chipClass, primaryPillClass, softPillClass, toneChipClasses } from "@/components/shared/pill";
 import { FilterMenu } from "@/components/shared/filter-menu";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
@@ -15,16 +15,17 @@ import { hasPermission } from "@/lib/permissions";
 import { useSearchParamsUpdater } from "@/lib/use-search-params-updater";
 import type { Paginated } from "@/lib/pagination";
 import type { AssignableRep, Lead } from "@/features/clients/fixtures/leads.fixture";
-import { pipelineStageTone } from "@/entities/enums";
+import { LeadSource, pipelineStageTone } from "@/entities/enums";
 import { createClientAction, reassignClientsAction, updateClientAction } from "@/actions/clients";
 import { QuickLogCall } from "./quick-log-call";
+import { QuickLogVisit } from "@/features/visits/components/quick-log-visit";
 
 const filterOptions = ["All leads", "Needs attention", "No calls yet", "Overdue follow-up"];
 const sortOptions = ["Newest follow-up", "Oldest follow-up", "Most calls", "Name A-Z"];
 
 const stageClass = (stage: string) => toneChipClasses[pipelineStageTone(stage)];
 
-type Filters = { search: string; view: string; campaign: string; stage: string; sort: string };
+type Filters = { search: string; view: string; campaign: string; stage: string; source: string; sort: string };
 type CampaignOption = { code: string; name: string };
 
 function attentionClass(attention: Lead["attention"]) {
@@ -37,6 +38,7 @@ export function LeadsWorkspace({
   campaignNames,
   campaignOptions,
   stageOptions,
+  sourceOptions = [],
   filters,
 }: {
   result: Paginated<Lead>;
@@ -44,12 +46,14 @@ export function LeadsWorkspace({
   campaignNames: string[];
   campaignOptions: CampaignOption[];
   stageOptions: string[];
+  sourceOptions?: string[];
   filters: Filters;
 }) {
   const leads = result.items;
   const { effectivePermissions } = useRolePreview();
   const canReassign = hasPermission(effectivePermissions, "leads:reassign");
   const canCreate = hasPermission(effectivePermissions, "leads:create");
+  const canLogVisits = hasPermission(effectivePermissions, "visits:log");
   const updateParams = useSearchParamsUpdater();
   const [searchInput, setSearchInput] = useState(filters.search);
   const [trackedSearch, setTrackedSearch] = useState(filters.search);
@@ -57,24 +61,32 @@ export function LeadsWorkspace({
     setTrackedSearch(filters.search);
     setSearchInput(filters.search);
   }
-  const [filtersOpen, setFiltersOpen] = useState(filters.view !== "All leads" || filters.campaign !== "All campaigns" || filters.stage !== "All stages" || filters.sort !== "Newest follow-up");
+  const [filtersOpen, setFiltersOpen] = useState(filters.view !== "All leads" || filters.campaign !== "All campaigns" || filters.stage !== "All stages" || filters.source !== "All sources" || filters.sort !== "Newest follow-up");
   const [loggingLead, setLoggingLead] = useState<Lead | null>(null);
   const [logOpen, setLogOpen] = useState(false);
+  const [visitingLead, setVisitingLead] = useState<Lead | null>(null);
+  const [visitOpen, setVisitOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [reassignOpen, setReassignOpen] = useState(false);
   const campaigns = ["All campaigns", ...campaignNames];
   const stages = ["All stages", ...stageOptions];
+  const sources = ["All sources", ...sourceOptions];
 
   const openLog = (lead: Lead) => {
     setLoggingLead(lead);
     setLogOpen(true);
   };
 
+  const openVisit = (lead: Lead) => {
+    setVisitingLead(lead);
+    setVisitOpen(true);
+  };
+
   const resetFilters = () => {
     setSearchInput("");
-    updateParams({ search: null, view: null, campaign: null, stage: null, sort: null });
+    updateParams({ search: null, view: null, campaign: null, stage: null, source: null, sort: null });
   };
 
   const toggleSelected = (id: string) => {
@@ -91,8 +103,8 @@ export function LeadsWorkspace({
   };
 
   const selectedLeads = leads.filter((lead) => selectedIds.has(lead.id));
-  const filtersActive = filters.view !== "All leads" || filters.campaign !== "All campaigns" || filters.stage !== "All stages" || filters.sort !== "Newest follow-up" || filters.search;
-  const activeFilterCount = [filters.view !== "All leads", filters.campaign !== "All campaigns", filters.stage !== "All stages", filters.sort !== "Newest follow-up"].filter(Boolean).length;
+  const filtersActive = filters.view !== "All leads" || filters.campaign !== "All campaigns" || filters.stage !== "All stages" || filters.source !== "All sources" || filters.sort !== "Newest follow-up" || filters.search;
+  const activeFilterCount = [filters.view !== "All leads", filters.campaign !== "All campaigns", filters.stage !== "All stages", filters.source !== "All sources", filters.sort !== "Newest follow-up"].filter(Boolean).length;
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -155,6 +167,7 @@ export function LeadsWorkspace({
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <FilterMenu label="Lead view" value={filters.view} options={filterOptions} onChange={(value) => updateParams({ view: value === "All leads" ? null : value })} icon={Filter} />
             <FilterMenu label="Campaign" value={filters.campaign} options={campaigns} onChange={(value) => updateParams({ campaign: value === "All campaigns" ? null : value })} />
+            <FilterMenu label="Source" value={filters.source} options={sources} onChange={(value) => updateParams({ source: value === "All sources" ? null : value })} />
             <FilterMenu label="Stage" value={filters.stage} options={stages} onChange={(value) => updateParams({ stage: value === "All stages" ? null : value })} />
             <FilterMenu label="Sort" value={filters.sort} options={sortOptions} onChange={(value) => updateParams({ sort: value === "Newest follow-up" ? null : value })} icon={ArrowDownUp} />
             {filtersActive ? (
@@ -204,7 +217,7 @@ export function LeadsWorkspace({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {leads.map((lead) => (
-                    <LeadTableRow key={lead.id} lead={lead} onLog={openLog} onEdit={canCreate ? setEditingLead : undefined} canReassign={canReassign} selected={selectedIds.has(lead.id)} onToggleSelected={() => toggleSelected(lead.id)} />
+                    <LeadTableRow key={lead.id} lead={lead} onLog={openLog} onVisit={canLogVisits ? openVisit : undefined} onEdit={canCreate ? setEditingLead : undefined} canReassign={canReassign} selected={selectedIds.has(lead.id)} onToggleSelected={() => toggleSelected(lead.id)} />
                   ))}
                 </tbody>
               </table>
@@ -212,7 +225,7 @@ export function LeadsWorkspace({
           </Surface>
           <div className="space-y-3 md:hidden">
             {leads.map((lead) => (
-              <LeadMobileRow key={lead.id} lead={lead} onLog={openLog} onEdit={canCreate ? setEditingLead : undefined} canReassign={canReassign} selected={selectedIds.has(lead.id)} onToggleSelected={() => toggleSelected(lead.id)} />
+              <LeadMobileRow key={lead.id} lead={lead} onLog={openLog} onVisit={canLogVisits ? openVisit : undefined} onEdit={canCreate ? setEditingLead : undefined} canReassign={canReassign} selected={selectedIds.has(lead.id)} onToggleSelected={() => toggleSelected(lead.id)} />
             ))}
           </div>
           <Surface className="py-3">
@@ -237,6 +250,7 @@ export function LeadsWorkspace({
       )}
 
       <QuickLogCall lead={loggingLead} open={logOpen} onOpenChange={setLogOpen} />
+      <QuickLogVisit lead={visitingLead} open={visitOpen} onOpenChange={setVisitOpen} />
       <ReassignDialog leads={selectedLeads} assignableReps={assignableReps} open={reassignOpen} onOpenChange={setReassignOpen} onDone={() => setSelectedIds(new Set())} />
       <CreateLeadDialog open={createOpen} onOpenChange={setCreateOpen} campaignOptions={campaignOptions} assignableReps={canReassign ? assignableReps : []} />
       <EditLeadDialog key={editingLead?.id} lead={editingLead} onClose={() => setEditingLead(null)} />
@@ -244,7 +258,7 @@ export function LeadsWorkspace({
   );
 }
 
-function LeadTableRow({ lead, onLog, onEdit, canReassign, selected, onToggleSelected }: { lead: Lead; onLog: (lead: Lead) => void; onEdit?: (lead: Lead) => void; canReassign: boolean; selected: boolean; onToggleSelected: () => void }) {
+function LeadTableRow({ lead, onLog, onVisit, onEdit, canReassign, selected, onToggleSelected }: { lead: Lead; onLog: (lead: Lead) => void; onVisit?: (lead: Lead) => void; onEdit?: (lead: Lead) => void; canReassign: boolean; selected: boolean; onToggleSelected: () => void }) {
   return (
     <tr className={cn("transition-colors hover:bg-muted/55", selected && "bg-accent/40")}>
       {canReassign ? (
@@ -284,6 +298,11 @@ function LeadTableRow({ lead, onLog, onEdit, canReassign, selected, onToggleSele
           <button type="button" aria-label={`Log a call for ${lead.name}`} onClick={() => onLog(lead)} className={cn(softPillClass, "h-11 px-4 text-xs")}>
             Log call
           </button>
+          {onVisit ? (
+            <button type="button" aria-label={`Log a visit for ${lead.name}`} onClick={() => onVisit(lead)} className={cn(softPillClass, "grid size-11 place-items-center rounded-full p-0")}>
+              <MapPin className="size-4" strokeWidth={1.75} />
+            </button>
+          ) : null}
           {onEdit ? (
             <button type="button" aria-label={`Edit ${lead.name}`} onClick={() => onEdit(lead)} className={cn(softPillClass, "grid size-11 place-items-center rounded-full p-0")}>
               <Pencil className="size-4" strokeWidth={1.75} />
@@ -295,7 +314,7 @@ function LeadTableRow({ lead, onLog, onEdit, canReassign, selected, onToggleSele
   );
 }
 
-function LeadMobileRow({ lead, onLog, onEdit, canReassign, selected, onToggleSelected }: { lead: Lead; onLog: (lead: Lead) => void; onEdit?: (lead: Lead) => void; canReassign: boolean; selected: boolean; onToggleSelected: () => void }) {
+function LeadMobileRow({ lead, onLog, onVisit, onEdit, canReassign, selected, onToggleSelected }: { lead: Lead; onLog: (lead: Lead) => void; onVisit?: (lead: Lead) => void; onEdit?: (lead: Lead) => void; canReassign: boolean; selected: boolean; onToggleSelected: () => void }) {
   return (
     <Surface className={cn("p-4", selected && "ring-2 ring-primary/40")}>
       <div className="flex gap-3">
@@ -324,7 +343,7 @@ function LeadMobileRow({ lead, onLog, onEdit, canReassign, selected, onToggleSel
           </button>
         ) : null}
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className={cn("mt-4 grid gap-2", onVisit ? "grid-cols-4" : "grid-cols-3")}>
         <a href={`tel:${lead.phone.replaceAll(/\D/g, "")}`} aria-label={`Call ${lead.name}`} onClick={() => onLog(lead)} className={cn(primaryPillClass, "flex h-11 items-center justify-center rounded-full p-0")}>
           <Phone className="size-5" strokeWidth={1.75} />
         </a>
@@ -334,6 +353,12 @@ function LeadMobileRow({ lead, onLog, onEdit, canReassign, selected, onToggleSel
         <button type="button" onClick={() => onLog(lead)} className={cn(softPillClass, "h-11 text-xs")}>
           Log call
         </button>
+        {onVisit ? (
+          <button type="button" aria-label={`Log visit for ${lead.name}`} onClick={() => onVisit(lead)} className={cn(softPillClass, "flex h-11 items-center justify-center gap-1 rounded-full px-2 text-xs")}>
+            <MapPin className="size-4" strokeWidth={1.75} />
+            Visit
+          </button>
+        ) : null}
       </div>
     </Surface>
   );
@@ -344,7 +369,9 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
   const [assigneeCode, setAssigneeCode] = useState("");
   const [phone, setPhone] = useState("");
   const [businessName, setBusinessName] = useState("");
+  const [leadSource, setLeadSource] = useState<LeadSource>(LeadSource.CAMPAIGN);
   const [campaignCode, setCampaignCode] = useState(campaignOptions[0]?.code ?? "");
+  const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -355,7 +382,9 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
       setDisplayName("");
       setPhone("");
       setBusinessName("");
+      setLeadSource(LeadSource.CAMPAIGN);
       setCampaignCode(campaignOptions[0]?.code ?? "");
+      setAddress("");
       setAssigneeCode("");
       setError(null);
     }
@@ -364,7 +393,15 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
   const submit = () => {
     setError(null);
     startTransition(async () => {
-      const result = await createClientAction({ displayName, phone, businessName: businessName || undefined, campaignCode, assigneeCode: assigneeCode || undefined });
+      const result = await createClientAction({
+        displayName,
+        phone,
+        businessName: businessName || undefined,
+        leadSource,
+        campaignCode: leadSource === LeadSource.CAMPAIGN ? campaignCode : campaignCode || undefined,
+        address: address || undefined,
+        assigneeCode: assigneeCode || undefined,
+      });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -375,7 +412,7 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
   };
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={close} title="New lead" description="Add a lead directly to the pipeline.">
+    <ResponsiveDialog open={open} onOpenChange={close} title="New lead" description="Add a campaign or field lead directly to the pipeline.">
       <div className="space-y-4 px-5 pb-5">
         <label className="block text-sm font-bold">
           Full name
@@ -390,8 +427,17 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
           <input value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="mt-2 h-11 w-full rounded-full border border-input bg-background px-4 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50" placeholder="e.g. Addis Family Clinic" />
         </label>
         <label className="block text-sm font-bold">
-          Campaign
+          Lead source
+          <select value={leadSource} onChange={(event) => setLeadSource(event.target.value as LeadSource)} className="mt-2 h-11 w-full appearance-none rounded-full border border-input bg-background px-4 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+            {Object.values(LeadSource).map((src) => (
+              <option key={src} value={src}>{src}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-bold">
+          Campaign {leadSource === LeadSource.CAMPAIGN ? "" : "(optional)"}
           <select value={campaignCode} onChange={(event) => setCampaignCode(event.target.value)} className="mt-2 h-11 w-full appearance-none rounded-full border border-input bg-background px-4 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+            {leadSource !== LeadSource.CAMPAIGN ? <option value="">None (direct field lead)</option> : null}
             {campaignOptions.map((option) => (
               <option key={option.code} value={option.code}>
                 {option.name}
@@ -399,6 +445,12 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
             ))}
           </select>
         </label>
+        {leadSource !== LeadSource.CAMPAIGN ? (
+          <label className="block text-sm font-bold">
+            Clinic address / landmark (optional)
+            <input value={address} onChange={(event) => setAddress(event.target.value)} className="mt-2 h-11 w-full rounded-full border border-input bg-background px-4 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/50" placeholder="Bole Medhanialem, near ..." />
+          </label>
+        ) : null}
         {assignableReps.length ? (
           <label className="block text-sm font-bold">
             Assign to
@@ -413,7 +465,7 @@ function CreateLeadDialog({ open, onOpenChange, campaignOptions, assignableReps 
           </label>
         ) : null}
         {error ? <p className="text-sm font-semibold text-destructive">{error}</p> : null}
-        <button type="button" disabled={pending || !displayName.trim() || !phone.trim() || !campaignCode} onClick={submit} className={cn(primaryPillClass, "h-12 w-full text-sm disabled:pointer-events-none disabled:opacity-50")}>
+        <button type="button" disabled={pending || !displayName.trim() || !phone.trim() || (leadSource === LeadSource.CAMPAIGN && !campaignCode)} onClick={submit} className={cn(primaryPillClass, "h-12 w-full text-sm disabled:pointer-events-none disabled:opacity-50")}>
           <Plus className="size-4" strokeWidth={2.25} />
           {pending ? "Adding…" : "Add lead"}
         </button>

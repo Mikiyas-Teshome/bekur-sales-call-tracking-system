@@ -1,6 +1,6 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { Call, Client, ClientAssignment, FollowUp, openFollowUpStatuses, PipelineStage } from "@/entities";
+import { Call, Client, ClientAssignment, ClinicType, FollowUp, LeadSource, openFollowUpStatuses, PipelineStage } from "@/entities";
 import { formatDueBadge, todayInWorkspace } from "@/lib/follow-up-time";
 import { normalizePhone } from "@/lib/phone";
 import { paginate, type Paginated } from "@/lib/pagination";
@@ -44,7 +44,9 @@ function attentionOf(nextFollowUpDate: string | null, callCount: number): Lead["
 
 function mapClientToLead(client: Client): Lead {
   const calls = client.calls ?? [];
+  const visits = client.salesVisits ?? [];
   const lastCall = calls.length ? calls.reduce((latest, call) => (call.calledAt > latest.calledAt ? call : latest)) : null;
+  const lastVisit = visits.length ? visits.reduce((latest, visit) => (visit.visitedAt > latest.visitedAt ? visit : latest)) : null;
   const openFollowUps = (client.followUps ?? []).filter((fu) => !fu.deletedAt && openFollowUpStatuses.includes(fu.status));
   const nextFollowUp = openFollowUps.length
     ? openFollowUps.reduce((earliest, fu) => (fu.dueAt < earliest.dueAt ? fu : earliest))
@@ -52,20 +54,33 @@ function mapClientToLead(client: Client): Lead {
   const today = todayInWorkspace();
   const badge = nextFollowUp ? formatDueBadge(nextFollowUp.dueDate, nextFollowUp.dueTime, today) : null;
 
+  const latestNextFollowUpDate =
+    lastVisit && (!lastCall || lastVisit.visitedAt > lastCall.calledAt)
+      ? (lastVisit.nextFollowUpDate ?? lastCall?.nextFollowUpDate ?? null)
+      : (lastCall?.nextFollowUpDate ?? lastVisit?.nextFollowUpDate ?? null);
+  const totalInteractions = calls.length + visits.length;
+
   return {
     id: client.code,
     initials: initialsOf(client.displayName),
     name: client.displayName,
     business: client.businessName ?? "—",
     phone: client.phone,
-    campaign: client.campaign?.name ?? "—",
-    project: client.campaign?.project?.name ?? "—",
+    campaign: client.campaign?.name ?? (client.leadSource && client.leadSource !== LeadSource.CAMPAIGN ? client.leadSource : "—"),
+    project: client.campaign?.project?.name ?? client.project?.name ?? "—",
     stage: client.pipelineStage,
     assignee: client.currentAssignedUser?.fullName ?? "Unassigned",
     lastCall: daysAgoLabel(lastCall?.calledAt ?? null),
-    nextFollowUp: badge ? badge.label : followUpLabel(lastCall?.nextFollowUpDate ?? null),
+    lastVisit: lastVisit ? daysAgoLabel(lastVisit.visitedAt) : "No visits",
+    nextFollowUp: badge ? badge.label : followUpLabel(latestNextFollowUpDate),
     callCount: calls.length,
-    attention: badge ? (badge.isOverdue ? "overdue" : badge.isToday ? "today" : "clear") : attentionOf(lastCall?.nextFollowUpDate ?? null, calls.length),
+    visitCount: visits.length,
+    leadSource: client.leadSource,
+    address: client.address,
+    landmark: client.landmark,
+    latitude: client.latitude,
+    longitude: client.longitude,
+    attention: badge ? (badge.isOverdue ? "overdue" : badge.isToday ? "today" : "clear") : attentionOf(latestNextFollowUpDate, totalInteractions),
   };
 }
 
@@ -75,6 +90,7 @@ export type ListLeadsParams = {
   search?: string;
   campaign?: string;
   stage?: string;
+  source?: string;
   view?: "All leads" | "Needs attention" | "No calls yet" | "Overdue follow-up";
   sort?: "Newest follow-up" | "Oldest follow-up" | "Most calls" | "Name A-Z";
 };
@@ -86,8 +102,10 @@ export async function listLeads(params: ListLeadsParams): Promise<Paginated<Lead
     .createQueryBuilder("client")
     .leftJoinAndSelect("client.campaign", "campaign")
     .leftJoinAndSelect("campaign.project", "project")
+    .leftJoinAndSelect("client.project", "clientProject")
     .leftJoinAndSelect("client.currentAssignedUser", "assignee")
     .leftJoinAndSelect("client.calls", "call", "call.deletedAt IS NULL")
+    .leftJoinAndSelect("client.salesVisits", "visit", "visit.deletedAt IS NULL")
     .leftJoinAndSelect("client.followUps", "followUp", "followUp.deletedAt IS NULL AND followUp.status IN (:...openStatuses)", { openStatuses: openFollowUpStatuses })
     .orderBy("client.createdAt", "DESC");
 
@@ -100,13 +118,16 @@ export async function listLeads(params: ListLeadsParams): Promise<Paginated<Lead
       .andWhere("noteCall.deletedAt IS NULL")
       .andWhere("noteCall.outcomeNote ILIKE :search")
       .getQuery();
-    query.andWhere(`(client.displayName ILIKE :search OR client.phone ILIKE :search OR client.businessName ILIKE :search OR EXISTS ${noteMatch})`, { search: `%${params.search}%` });
+    query.andWhere(`(client.displayName ILIKE :search OR client.phone ILIKE :search OR client.businessName ILIKE :search OR client.address ILIKE :search OR EXISTS ${noteMatch})`, { search: `%${params.search}%` });
   }
   if (params.campaign && params.campaign !== "All campaigns") {
     query.andWhere("campaign.name = :campaignName", { campaignName: params.campaign });
   }
   if (params.stage && params.stage !== "All stages") {
     query.andWhere("client.pipelineStage = :stage", { stage: params.stage });
+  }
+  if (params.source && params.source !== "All sources") {
+    query.andWhere("client.leadSource = :source", { source: params.source });
   }
 
   const clients = await query.getMany();
@@ -150,8 +171,10 @@ export async function getLeadDetail(code: string) {
     .createQueryBuilder("client")
     .leftJoinAndSelect("client.campaign", "campaign")
     .leftJoinAndSelect("campaign.project", "project")
+    .leftJoinAndSelect("client.project", "clientProject")
     .leftJoinAndSelect("client.currentAssignedUser", "assignee")
     .leftJoinAndSelect("client.calls", "call", "call.deletedAt IS NULL")
+    .leftJoinAndSelect("client.salesVisits", "visit", "visit.deletedAt IS NULL")
     .leftJoinAndSelect("client.followUps", "followUp", "followUp.deletedAt IS NULL AND followUp.status IN (:...openStatuses)", { openStatuses: openFollowUpStatuses })
     .where("client.code = :code", { code })
     .getOne();
@@ -195,7 +218,7 @@ export async function getClientAssignmentHistory(clientId: number) {
   }));
 }
 
-async function notifyNewLeads(count: number, summary: string) {
+export async function notifyNewLeads(count: number, summary: string) {
   if (count <= 0) return;
   try {
     const { listUserIdsWithPermission } = await import("@/services/roles.service");
@@ -207,7 +230,23 @@ async function notifyNewLeads(count: number, summary: string) {
   }
 }
 
-export async function createClient(input: { displayName: string; phone: string; businessName?: string; campaignId: number; assignedUserId?: number | null; assignedByUserId?: number }) {
+export async function createClient(input: {
+  displayName: string;
+  phone: string;
+  businessName?: string;
+  campaignId?: number | null;
+  projectId?: number | null;
+  leadSource?: LeadSource;
+  clinicType?: ClinicType | null;
+  city?: string | null;
+  subCity?: string | null;
+  address?: string | null;
+  landmark?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
+  assignedUserId?: number | null;
+  assignedByUserId?: number;
+}) {
   const dataSource = await getDataSource();
   const repo = dataSource.getRepository(Client);
   const phoneNormalized = normalizePhone(input.phone);
@@ -223,7 +262,16 @@ export async function createClient(input: { displayName: string; phone: string; 
         displayName: input.displayName,
         phone: input.phone,
         businessName: input.businessName ?? null,
-        campaignId: input.campaignId,
+        leadSource: input.leadSource ?? LeadSource.CAMPAIGN,
+        campaignId: input.campaignId ?? null,
+        projectId: input.projectId ?? null,
+        clinicType: input.clinicType ?? null,
+        city: input.city ?? null,
+        subCity: input.subCity ?? null,
+        address: input.address ?? null,
+        landmark: input.landmark ?? null,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
         currentAssignedUserId: input.assignedUserId ?? null,
         firstContactDate: new Date().toISOString().slice(0, 10),
         pipelineStage: PipelineStage.NEW_LEAD,
@@ -329,7 +377,7 @@ export async function reassignClients(input: { clientCodes: string[]; toUserId: 
   return count;
 }
 
-async function notifyAssigned(userId: number, count: number) {
+export async function notifyAssigned(userId: number, count: number) {
   try {
     const { notify } = await import("@/services/notifications.service");
     await notify([userId], "assignment", { title: "New leads assigned to you", body: `${count} lead${count === 1 ? "" : "s"} ${count === 1 ? "was" : "were"} just assigned to you.`, url: "/leads" });
@@ -338,7 +386,26 @@ async function notifyAssigned(userId: number, count: number) {
   }
 }
 
-async function nextClientCode(dataSource: Awaited<ReturnType<typeof getDataSource>>) {
+export async function nextClientCode(dataSource: Awaited<ReturnType<typeof getDataSource>>) {
   const result = await dataSource.query(`SELECT nextval('client_code_seq') AS next`);
   return `CL-${String(result[0].next).padStart(4, "0")}`;
+}
+
+export async function searchLeadsQuick(query: string) {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const dataSource = await getDataSource();
+  const clients = await dataSource
+    .getRepository(Client)
+    .createQueryBuilder("client")
+    .leftJoinAndSelect("client.campaign", "campaign")
+    .leftJoinAndSelect("campaign.project", "project")
+    .leftJoinAndSelect("client.project", "clientProject")
+    .leftJoinAndSelect("client.currentAssignedUser", "assignee")
+    .where("client.displayName ILIKE :q OR client.phone ILIKE :q OR client.businessName ILIKE :q OR client.code ILIKE :q", { q: `%${trimmed}%` })
+    .orderBy("client.createdAt", "DESC")
+    .limit(8)
+    .getMany();
+
+  return clients.map(mapClientToLead);
 }

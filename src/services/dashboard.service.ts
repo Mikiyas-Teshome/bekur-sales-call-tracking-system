@@ -1,6 +1,6 @@
 import "server-only";
 import { getDataSource } from "@/db/data-source";
-import { answeredOutcomes, callOutcomeTone, closedPipelineStages, FollowUp, midFunnelStages, openFollowUpStatuses, Call, Client, PipelineStage } from "@/entities";
+import { answeredOutcomes, callOutcomeTone, closedPipelineStages, FollowUp, midFunnelStages, openFollowUpStatuses, Call, Client, PipelineStage, SalesVisit, visitOutcomeTone } from "@/entities";
 import { formatDueBadge, todayInWorkspace } from "@/lib/follow-up-time";
 
 function initialsOf(name: string) {
@@ -26,7 +26,7 @@ export async function getTodayKpis() {
   const dataSource = await getDataSource();
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
 
-  const [leadsAssigned, callsThisWeek, callsLastWeek, answeredThisWeek, revenueRow] = await Promise.all([
+  const [leadsAssigned, callsThisWeek, callsLastWeek, answeredThisWeek, visitsThisWeek, callRevenueRow, visitRevenueRow] = await Promise.all([
     dataSource.getRepository(Client).count(),
     dataSource.getRepository(Call).createQueryBuilder("call").where("call.calledAt >= :weekAgo", { weekAgo }).andWhere("call.deletedAt IS NULL").getCount(),
     dataSource
@@ -43,12 +43,20 @@ export async function getTodayKpis() {
       .andWhere("call.outcome IN (:...answered)", { answered: answeredOutcomes })
       .andWhere("call.deletedAt IS NULL")
       .getCount(),
+    dataSource.getRepository(SalesVisit).createQueryBuilder("visit").where("visit.visitedAt >= :weekAgo", { weekAgo }).andWhere("visit.deletedAt IS NULL").getCount(),
     dataSource
       .getRepository(Call)
       .createQueryBuilder("call")
       .select("COALESCE(SUM(call.dealValue), 0)", "total")
       .where("call.pipelineStageAfter = :won", { won: PipelineStage.CLOSED_WON })
       .andWhere("call.deletedAt IS NULL")
+      .getRawOne<{ total: string }>(),
+    dataSource
+      .getRepository(SalesVisit)
+      .createQueryBuilder("visit")
+      .select("COALESCE(SUM(visit.dealValue), 0)", "total")
+      .where("visit.pipelineStageAfter = :won", { won: PipelineStage.CLOSED_WON })
+      .andWhere("visit.deletedAt IS NULL")
       .getRawOne<{ total: string }>(),
   ]);
 
@@ -58,9 +66,10 @@ export async function getTodayKpis() {
   return {
     leadsAssigned,
     callsThisWeek,
+    visitsThisWeek,
     callsDelta,
     contactRate,
-    revenueWon: Number(revenueRow?.total ?? 0),
+    revenueWon: Number(callRevenueRow?.total ?? 0) + Number(visitRevenueRow?.total ?? 0),
   };
 }
 
@@ -139,14 +148,31 @@ export async function getAttentionCounts() {
 
 export async function getRecentActivity() {
   const dataSource = await getDataSource();
-  return dataSource
-    .getRepository(Call)
-    .createQueryBuilder("call")
-    .leftJoinAndSelect("call.client", "client")
-    .where("call.deletedAt IS NULL")
-    .orderBy("call.calledAt", "DESC")
-    .limit(5)
-    .getMany();
+  const [calls, visits] = await Promise.all([
+    dataSource
+      .getRepository(Call)
+      .createQueryBuilder("call")
+      .leftJoinAndSelect("call.client", "client")
+      .where("call.deletedAt IS NULL")
+      .orderBy("call.calledAt", "DESC")
+      .limit(5)
+      .getMany(),
+    dataSource
+      .getRepository(SalesVisit)
+      .createQueryBuilder("visit")
+      .leftJoinAndSelect("visit.client", "client")
+      .where("visit.deletedAt IS NULL")
+      .orderBy("visit.visitedAt", "DESC")
+      .limit(5)
+      .getMany(),
+  ]);
+
+  return [
+    ...calls.map((c) => ({ at: c.calledAt, clientName: c.client.displayName, outcome: c.outcome as string, note: c.outcomeNote ?? "", tone: callOutcomeTone(c.outcome) })),
+    ...visits.map((v) => ({ at: v.visitedAt, clientName: v.client.displayName, outcome: `Visit · ${v.outcome}`, note: v.outcomeNote ?? "", tone: visitOutcomeTone(v.outcome) })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, 5);
 }
 
 export async function getPipelineCounts() {
@@ -199,7 +225,7 @@ export async function getTodayDashboardView() {
   const todayKpis = [
     { label: "Leads assigned", value: String(kpis.leadsAssigned), delta: "", detail: "total in workspace" },
     { label: "Calls made", value: String(kpis.callsThisWeek), delta: `${kpis.callsDelta >= 0 ? "+" : ""}${kpis.callsDelta}%`, detail: "vs last week" },
-    { label: "Contact rate", value: `${kpis.contactRate}%`, delta: "", detail: "this week" },
+    { label: "Field visits", value: String(kpis.visitsThisWeek), delta: "", detail: "in-person this week" },
     { label: "Revenue won", value: currency.format(kpis.revenueWon), delta: "", detail: "all time" },
   ];
 
@@ -222,13 +248,13 @@ export async function getTodayDashboardView() {
     { label: "Gone quiet", count: attention.goneQuiet, detail: "open leads with no recent activity", tone: "warning" },
   ];
 
-  const recentCalls = recent.map((call) => ({
-    initials: initialsOf(call.client.displayName),
-    name: call.client.displayName,
-    outcome: call.outcome as string,
-    note: call.outcomeNote ?? "",
-    time: minutesAgoLabel(call.calledAt),
-    tone: callOutcomeTone(call.outcome),
+  const recentCalls = recent.map((item) => ({
+    initials: initialsOf(item.clientName),
+    name: item.clientName,
+    outcome: item.outcome,
+    note: item.note,
+    time: minutesAgoLabel(item.at),
+    tone: item.tone,
   }));
 
   const pipelineByStage = new Map(pipeline.map((row) => [row.stage, row.count]));

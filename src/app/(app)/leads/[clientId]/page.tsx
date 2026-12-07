@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { ClientDetail } from "@/features/clients/components/client-detail";
 import { getLeadDetail, getClientAssignmentHistory } from "@/services/clients.service";
 import { getCallHistoryView } from "@/services/calls.service";
+import { getVisitHistoryView } from "@/services/visits.service";
 import { listClientFollowUps } from "@/services/follow-ups.service";
 import { listActiveUsersForSelect } from "@/services/team.service";
 import { listLeadActivities, listMessageTemplates } from "@/services/suite-ops.service";
@@ -16,8 +17,9 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
   if (!detail) notFound();
 
   const dataSource = await getDataSource();
-  const [callHistory, assignmentHistory, followUps, reps, activities, templates, cadences, rawClient] = await Promise.all([
+  const [callHistory, visitHistory, assignmentHistory, followUps, reps, activities, templates, cadences, rawClient] = await Promise.all([
     getCallHistoryView(detail.clientId),
+    getVisitHistoryView(detail.clientId),
     getClientAssignmentHistory(detail.clientId),
     listClientFollowUps(detail.clientId),
     listActiveUsersForSelect(),
@@ -31,6 +33,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
     <ClientDetail
       lead={detail.lead}
       callHistory={callHistory}
+      visitHistory={visitHistory}
       assignmentHistory={assignmentHistory}
       followUps={followUps}
       reps={reps}

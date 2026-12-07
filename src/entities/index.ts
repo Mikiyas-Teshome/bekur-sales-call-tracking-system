@@ -7,6 +7,7 @@ export { Campaign } from "./campaign.entity";
 export { Client } from "./client.entity";
 export { ClientAssignment } from "./client-assignment.entity";
 export { Call } from "./call.entity";
+export { SalesVisit } from "./sales-visit.entity";
 export { AuditLog } from "./audit-log.entity";
 export { AuthToken } from "./auth-token.entity";
 export { DeviceToken } from "./device-token.entity";

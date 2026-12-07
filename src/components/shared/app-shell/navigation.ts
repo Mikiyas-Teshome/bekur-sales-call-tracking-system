@@ -5,6 +5,7 @@ import {
   Columns3,
   History,
   LayoutGrid,
+  MapPin,
   Megaphone,
   Settings,
   Target,
@@ -26,6 +27,7 @@ export const primaryNavigation: NavigationItem[] = [
   { href: "/leads", label: "Leads", icon: Contact },
   { href: "/pipeline", label: "Pipeline", icon: Columns3 },
   { href: "/calls", label: "Call Log", icon: History },
+  { href: "/visits", label: "Visit Log", icon: MapPin },
   { href: "/projects", label: "Projects", icon: BriefcaseBusiness },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/reports", label: "Reports", icon: BarChart3 },
@@ -40,6 +42,7 @@ const navigationGuards: Record<string, PermissionKey> = {
   "/team": "team:view",
   "/projects": "projects:view",
   "/calls": "leads:view",
+  "/visits": "visits:view",
 };
 
 export function navigationFor(permissions: PermissionSet) {
@@ -55,6 +58,7 @@ const pageTitles: Record<string, string> = {
   "/leads": "Leads",
   "/pipeline": "Pipeline",
   "/calls": "Call Log",
+  "/visits": "Visit Log",
   "/projects": "Projects",
   "/campaigns": "Campaigns",
   "/reports": "Reports",

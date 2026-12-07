@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { hasPermission, type PermissionSet } from "@/lib/permissions";
 import { getDataSource } from "@/db/data-source";
-import { AuditLog, Call, Client, FollowUp } from "@/entities";
+import { AuditLog, Call, Client, FollowUp, SalesVisit } from "@/entities";
 
 function csvCell(value: unknown) {
   return `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -43,6 +43,34 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       rows.map((c) => [c.calledAt.toISOString(), c.client?.code ?? "", c.client?.displayName ?? "", c.loggedByUser?.fullName ?? "", c.outcome, c.pipelineStageAfter, c.dealValue ?? "", c.outcomeNote ?? ""]),
     );
     return new NextResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="bekur-calls.csv"' } });
+  }
+
+  if (resource === "visits") {
+    if (!hasPermission(permissions, "reports:export") && !hasPermission(permissions, "visits:view")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const canSeeTeam = hasPermission(permissions, "reports:view_team");
+    const qb = dataSource.getRepository(SalesVisit).createQueryBuilder("visit").leftJoinAndSelect("visit.client", "client").leftJoinAndSelect("visit.visitedByUser", "rep").where("visit.deletedAt IS NULL").orderBy("visit.visitedAt", "DESC").take(5000);
+    if (!canSeeTeam) qb.andWhere("visit.visitedByUserId = :userId", { userId });
+    const rows = await qb.getMany();
+    const csv = toCsv(
+      ["Date", "Client Code", "Clinic / Client", "Rep", "Visit Type", "Outcome", "Person Met", "Decision Maker", "Stage After", "Deal Value", "Address", "Lat", "Lng", "Note"],
+      rows.map((v) => [
+        v.visitedAt.toISOString(),
+        v.client?.code ?? "",
+        v.client?.businessName ?? v.client?.displayName ?? "",
+        v.visitedByUser?.fullName ?? "",
+        v.visitType,
+        v.outcome,
+        v.contactPersonMet ?? "",
+        v.decisionMakerMet ? "Yes" : "No",
+        v.pipelineStageAfter,
+        v.dealValue ?? "",
+        v.locationAddress ?? "",
+        v.checkInLat ?? "",
+        v.checkInLng ?? "",
+        v.outcomeNote ?? "",
+      ]),
+    );
+    return new NextResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="bekur-visits.csv"' } });
   }
 
   if (resource === "follow-ups") {

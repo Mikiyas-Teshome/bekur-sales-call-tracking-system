@@ -12,7 +12,7 @@ const targetValue = z.number().min(0).max(1_000_000_000);
 const saveTargetsSchema = z.object({
   userCode: z.string().min(1),
   period: z.string().refine(isMonthKey, "Pick a month."),
-  values: z.object({ calls: targetValue, contacts: targetValue, demos: targetValue, dealsWon: targetValue, revenue: targetValue }),
+  values: z.object({ calls: targetValue, visits: targetValue.default(0), contacts: targetValue, demos: targetValue, dealsWon: targetValue, revenue: targetValue }),
 });
 
 export async function saveKpiTargetsAction(input: z.infer<typeof saveTargetsSchema>) {

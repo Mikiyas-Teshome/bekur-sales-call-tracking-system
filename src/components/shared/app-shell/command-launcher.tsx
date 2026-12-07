@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { BriefcaseBusiness, CalendarClock, History, Megaphone, Phone, PhoneCall, UserRoundPlus } from "lucide-react";
+import { BriefcaseBusiness, CalendarClock, History, MapPin, Megaphone, Phone, PhoneCall, UserRoundPlus } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -90,6 +90,11 @@ export function CommandLauncher() {
             <CommandItem className={itemClass} onSelect={() => run(() => router.push("/calls"))}>
               <PhoneCall /> View call log
             </CommandItem>
+            {hasPermission(effectivePermissions, "visits:view") ? (
+              <CommandItem className={itemClass} onSelect={() => run(() => router.push("/visits"))}>
+                <MapPin /> Log or view field visits
+              </CommandItem>
+            ) : null}
             {canAudit ? (
               <CommandItem className={itemClass} onSelect={() => run(() => router.push("/team/audit"))}>
                 <History /> Audit Log & Recycle Bin

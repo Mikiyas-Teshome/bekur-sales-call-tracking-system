@@ -1,5 +1,6 @@
 import { BeforeInsert, Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import type { Call } from "./call.entity";
+import type { SalesVisit } from "./sales-visit.entity";
 import type { ClientAssignment } from "./client-assignment.entity";
 import type { Role } from "./role.entity";
 
@@ -28,6 +29,8 @@ export class User {
   @Column({ type: "int", nullable: true }) managerId: number | null;
 
   @OneToMany("Call", (call: Call) => call.loggedByUser) calls: Call[];
+
+  @OneToMany("SalesVisit", (visit: SalesVisit) => visit.visitedByUser) salesVisits: SalesVisit[];
 
   @OneToMany("ClientAssignment", (assignment: ClientAssignment) => assignment.user) assignments: ClientAssignment[];
 

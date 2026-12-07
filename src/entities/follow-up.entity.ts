@@ -3,6 +3,7 @@ import { FollowUpPriority, FollowUpStatus, FollowUpType } from "./enums";
 import type { Client } from "./client.entity";
 import type { User } from "./user.entity";
 import type { Call } from "./call.entity";
+import type { SalesVisit } from "./sales-visit.entity";
 
 @Entity({ name: "follow_ups" })
 @Index("IDX_follow_ups_assignee_status_due", ["assignedToUserId", "status", "dueDate"])
@@ -40,6 +41,18 @@ export class FollowUp {
   @ManyToOne("Call", { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "completedByCallId" })
   completedByCall: Call | null;
+
+  @Column({ type: "int", nullable: true }) sourceVisitId: number | null;
+
+  @ManyToOne("SalesVisit", { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "sourceVisitId" })
+  sourceVisit: SalesVisit | null;
+
+  @Column({ type: "int", nullable: true }) completedByVisitId: number | null;
+
+  @ManyToOne("SalesVisit", { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "completedByVisitId" })
+  completedByVisit: SalesVisit | null;
 
   @Column({ type: "enum", enum: FollowUpType, default: FollowUpType.CALL }) type: FollowUpType;
 
